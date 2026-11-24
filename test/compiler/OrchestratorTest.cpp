@@ -65,7 +65,7 @@ void testRoutes() {
       double direct = 0;
       double routed = 0;
       for (const auto [d, b, g] : route.terms) {
-        const auto diagonal = [d](unsigned j) { return 2 * d + 3 * j + 1; };
+        const auto diagonal = [offset = d](unsigned j) { return 2 * offset + 3 * j + 1; };
         const auto x = [](unsigned j) { return 0.125 * j - 1; };
         direct += diagonal(i) * x((i + d) % slots);
         const auto rotatedIndex = (i + g) % slots;
