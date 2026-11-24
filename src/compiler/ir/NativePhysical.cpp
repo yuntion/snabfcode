@@ -1,4 +1,5 @@
 #include "NativePhysical.h"
+#include "NativeCoSlotEntry.h"
 #include "NativeReluReplay.h"
 #include "pass3/ConcreteVerifier.h"
 #include "llvm/ADT/StringExtras.h"
@@ -13,7 +14,7 @@ using T=ExactScaleTracker;
 using O=pass3::Op;
 using llvm::json::Array;
 using llvm::json::Object;
-struct Wire { std::string id; ScaleState s; R mag, err; };
+struct Wire { std::string id; ScaleState s; R mag, err; entry::Split split{}; };
 void need(bool ok,const char *why) { if(!ok) throw std::invalid_argument(why); }
 R rat(double f){return pass2::exactBinary(f);}
 R integer(uint64_t v){return R(std::to_string(v));}
@@ -118,6 +119,10 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
     }
     Object rec{{"id",e.id},{"op",pass3::name(e.op)},{"level",e.level},{"inputs",ints(e.inputs)},{"shift",e.shift}};
     auto wire=[&](size_t j)->const Wire&{return wires.at(e.inputs.at(j));};
+    const int origin=e.linearEntry; const bool tracked=n2 && opt.coSlotMagnitude && origin>=0;
+    auto get=[&](const Wire &v){need(tracked && size_t(origin)<i,"invalid route origin");
+      return entry::from(v,wires.at(origin),origin,p.source.width);};
+    auto put=[&](Wire &v,entry::Split z){entry::bind(v,std::move(z),origin,p.source.width);};
     auto plain=[&](const R &requested,bool dyn){
       EncodingCallContext call;call.call_id="pt:"+e.id;call.site_id=e.id;call.operand_index=dyn?0:1;
       call.level=e.level;call.slots=slots;call.domain=d;call.is_batched=true;call.arg_type="[]float64";
@@ -148,7 +153,9 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
         {"bias",plan->charged_decoded_bias.get_str()},{"meta",M.get_str()}});
       // Mixed effective gains cannot be relabelled as a homogeneous sum.
       // Rebase the reference only AFTER charging both operands' mismatch.
-      return Wire{id,{M,M},a.mag+b.mag,inherited+plan->charged_decoded_bias};
+      Wire y{id,{M,M},a.mag+b.mag,inherited+plan->charged_decoded_bias};
+      if(tracked)put(y,entry::join(get(a),get(b),R(j.lhs_int_mul)*a.s.metadata/M,R(j.rhs_int_mul)*b.s.metadata/M,plan->charged_decoded_bias));
+      return y;
     };
     switch(e.op) {
       case O::Source: {
@@ -170,6 +177,8 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
           scope->ids[e.id]=scope->circuit.mul(scope->ids.at(a.id),k);break;}
         const R weight=rat(e.gains.at(0));
         w.err=(a.err*a.s.metadata*pt.effective*weight+(a.s.effective*a.mag+a.err*a.s.metadata)*N)/w.s.metadata;
+        if(tracked){need(e.op==O::Mask && e.inputs.size()==1,"unexpected tagged mask");
+          put(w,entry::mask(get(a),p.publicOperands.at(i),a.s.metadata*pt.effective/w.s.metadata,weight,(a.s.effective*a.mag+a.err*a.s.metadata)*N/w.s.metadata));}
         break;
       }
       case O::Multiply: {
@@ -189,7 +198,7 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
         Wire acc=wire(0);need(e.inputs.size()>=2,"invalid add arity");
         for(size_t j=1;j<e.inputs.size();++j)
           acc=join(acc,wire(j),j+1==e.inputs.size()?e.id:e.id+".partial"+std::to_string(j));
-        w.s=acc.s; w.err=acc.err;break;
+        w.s=acc.s; w.err=acc.err;if(tracked)w.split=std::move(acc.split);break;
       }
       case O::Baby: case O::Giant:case O::Relin: {
         auto &a=wire(0);w.s=a.s;
@@ -198,7 +207,8 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
         if(scope){need(e.op==O::Relin,"non-scalar key switch inside ReLU");
           auto key=scope->fresh(scope->ids.at(a.id),switchTerms.at(e.level)/w.s.metadata,e.id+":block-ks");
           scope->ids[e.id]=scope->fresh(key,round/w.s.metadata,e.id+":round");break;}
-        w.err=a.err+(switchTerms.at(e.level)+round)/w.s.metadata;break;
+        const R injected=(switchTerms.at(e.level)+round)/w.s.metadata;w.err=a.err+injected;
+        if(tracked){need(e.op==O::Baby || e.op==O::Giant,"unexpected tagged switch");put(w,entry::rotate(get(a),e.shift,injected));}break;
       }
       case O::Rescale: {
         auto &a=wire(0);auto level=g.edges[e.inputs[0]].level;
@@ -208,7 +218,8 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
         rec["dropped_q"]=ints(tail);
         if(scope){auto v=scope->factor(scope->ids.at(a.id),a.s.metadata/(integer(tail[0])*w.s.metadata),e.id);
           scope->ids[e.id]=scope->fresh(v,round/w.s.metadata,e.id+":round");break;}
-        w.err=(a.err*a.s.metadata/integer(tail[0])+round)/w.s.metadata;break;
+        w.err=(a.err*a.s.metadata/integer(tail[0])+round)/w.s.metadata;
+        if(tracked)put(w,entry::rescale(get(a),a.s.metadata/(integer(tail[0])*w.s.metadata),round/w.s.metadata));break;
       }
       case O::Drop: {auto &a=wire(0);need(e.level<g.edges[e.inputs[0]].level,"non-decreasing drop");w.s=a.s;w.err=a.err;
         if(scope)scope->ids[e.id]=scope->ids.at(a.id);break;}
@@ -219,6 +230,7 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
     // conservatively. This is not an issued conditional noise certificate.
     if(!scope){need(2*(w.s.effective*w.mag+w.s.metadata*w.err)<modulus.at(e.level),"physical headroom exhausted");
       if(relu)need(w.err<=rat(8*opt.tolerance) && 2*w.s.metadata<modulus.at(e.level),"native scalar allowance/headroom outside ReLU");}
+    if(tracked)need(w.split.origin==origin && !w.split.lanes.empty(),"unhandled co-slot physical operation");
     if(!joins.empty())rec["joins"]=std::move(joins);
     rec["meta"]=w.s.metadata.get_str();rec["effective_reference"]=w.s.effective.get_str();
     records.push_back(std::move(rec));wires.push_back(std::move(w));
@@ -285,6 +297,7 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
     {"min_scale",opt.minScale},{"max_scale",opt.maxScale},{"max_k",opt.maxK},{"cap_bits",int(opt.securityCap)},
     {"heir_scale_anchor",opt.heirScaleAnchor},{"prime_bw",Array{opt.primeWidthMin,opt.primeWidthMax}},
     {"aux_margin_bits",opt.auxMarginBits}};
+  if(n2 && opt.coSlotMagnitude)(*result.getObject("n2_search"))["linear_entry_policy"]="co-slot-v1";
   auto canonical=llvm::formatv("{0}",llvm::json::Value(Object(result))).str();
   result["emit_sha256"]=llvm::toHex(llvm::SHA256::hash(llvm::arrayRefFromStringRef(canonical)),true);
   if(verified){s.errors.clear();for(const auto &w:wires)s.errors.push_back(pass2::upperDouble(w.err+abs(w.s.effective/w.s.metadata-1)*w.mag));*verified=std::move(s);}

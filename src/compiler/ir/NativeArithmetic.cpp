@@ -1,4 +1,5 @@
 #include "NativeArithmetic.h"
+#include "NativeCoSlotEntry.h"
 #include "NativePhysical.h"
 #include "AffineIntervalAnalyzer.h"
 #include "RouteSelection.h"
@@ -42,6 +43,7 @@ struct Builder {
   size_t site=0;
   const std::vector<size_t> *choices=nullptr;
   std::vector<size_t> counts;
+  bool tagEntry=false;
   int edge(std::string id, O op, int level, std::vector<int> args, Rows gains, double magnitude) {
     need(level>=0 && level<p.graph.levels, "insufficient active Q levels");
     need(std::isfinite(magnitude) && magnitude>=0,"invalid message enclosure");
@@ -64,6 +66,7 @@ struct Builder {
     p.sourceValues.emplace(id,v.e);
   }
   Data linear(const std::string &id,Data x) {
+    const int first=p.graph.edges.size();
     const auto &m=p.source.matvecs.at(site);
     need(m.resultID==id,"route not bound to source matvec");
     int l=level(x.e); need(l>=1,"no level for linear rescale");
@@ -118,7 +121,12 @@ struct Builder {
     double bound=std::min(absmax(finalBound),radius(af.domain(result)));
     int merged=sum(id+".merge",giants,bound);
     ++site;
-    return {edge(id,O::Rescale,l-1,{merged},{1},bound),result,mul(absmax(rowNorm),x.approximation)};
+    const int last=edge(id,O::Rescale,l-1,{merged},{1},bound);
+    if(tagEntry){entry::Lanes rows(w);
+      for(auto const &[off,diag]:m.diagonals)for(size_t j=0;j<w;++j)
+        rows[j]+=entry::R(std::abs(word(diag.rowBits.at(j),m.elementBits)));
+      entry::tag(p,x.e,first,last,rows);}
+    return {last,result,mul(absmax(rowNorm),x.approximation)};
   }
   Data activation(const std::string &id, Data x, const llvm::json::Object &lock) {
     auto in=af.domain(x.value);
@@ -314,9 +322,11 @@ mlir::LogicalResult specializeNativeArithmetic(llvm::StringRef bytes,llvm::Strin
     NativeLinearProgram source;
     if(mlir::failed(deriveNativeLinear(bytes,name,spec,config.domain,source,diagnostics))) return mlir::failure();
     std::vector<size_t> choices; std::string fixedWhy,lastWhy; size_t tried=0;
+    std::map<std::string,size_t> rejected;
     for(size_t n=0;n<limit;++n) {
       NativeArithmeticProgram p; p.source=std::move(source);
       Builder b{p,config}; b.choices=&choices;
+      b.tagEntry=options.alpha>0 && options.coSlotMagnitude && !config.nativeRelu;
       ++tried;
       try {
         b.build();
@@ -332,6 +342,7 @@ mlir::LogicalResult specializeNativeArithmetic(llvm::StringRef bytes,llvm::Strin
            why!="no level for linear rescale" && why!="computed activation domain exceeds source declaration") throw;
         if(b.counts.empty()) throw;
       }
+      if(b.tagEntry)++rejected[lastWhy];
       source=std::move(p.source);
       choices.resize(b.counts.size());
       while(!choices.empty()) {
@@ -343,6 +354,12 @@ mlir::LogicalResult specializeNativeArithmetic(llvm::StringRef bytes,llvm::Strin
     }
     if(config.nativeRelu) throw std::runtime_error("[SNABF_NATIVE_RELU_INFEASIBLE] schedules="+std::to_string(tried)+
       "; first fixed arm: "+(fixedWhy.empty()?"not reached":fixedWhy)+"; last: "+lastWhy);
+    if(options.alpha>0 && options.coSlotMagnitude) {
+      std::string message="[SNABF_NATIVE_SEARCH_EXHAUSTED] schedules="+std::to_string(tried)+
+        "; schedule_limit="+std::to_string(limit)+"; remaining_choices="+(choices.empty()?"false":"true");
+      for(auto &[why,count]:rejected)message+="; "+why+"="+std::to_string(count);
+      throw std::runtime_error(message);
+    }
     throw std::runtime_error("no concrete native schedule within bounded certified search");
   } catch(const std::exception &e) {
     diagnostics<<name<<": error: [SNABF_NATIVE_ARITHMETIC] "<<e.what()<<"\n"; return mlir::failure();

@@ -58,7 +58,8 @@ struct Rebuilt {
       auto parsed = llvm::json::parse(raw);
       if (!parsed) throw std::invalid_argument(llvm::toString(parsed.takeError()));
       auto *cfg = parsed->getAsObject();
-      need(cfg && cfg->size() == 7 && cfg->getString("schema") == "snabf.n2-profile.v1" &&
+      const bool coSlot=cfg && cfg->getString("schema")=="snabf.n2-coslot-profile.v1";
+      need(cfg && cfg->size() == 7 && (coSlot || cfg->getString("schema") == "snabf.n2-profile.v1") &&
            llvm::formatv("{0}", *parsed).str() == raw, "noncanonical native N2 profile");
       auto integer = [&](StringRef name, int lo, int hi) -> int {
         auto x = cfg->getInteger(name);
@@ -71,6 +72,7 @@ struct Rebuilt {
       opt.domain = {unsigned(logN), unsigned(slots)};
       opt.qCount = integer("q_count", 2, 32);
       options.alpha = integer("alpha", 1, 2);
+      options.coSlotMagnitude=coSlot;
       auto mode = cfg->getString("scale_mode");
       need(mode == "narrow" || mode == "wide", "invalid native N2 scale mode");
       options.heterogeneous = mode == "wide";

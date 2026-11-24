@@ -38,7 +38,7 @@ def native_compile(a):
     coords = (a.log_n, a.q_count, a.gadget_alpha, a.interval_mode, a.min_slots)
     relu = coords == (16,29,2,'affine',4096)
     n1 = coords == (14,8,None,None,4096)
-    n2 = a.interval_mode is None and a.gadget_alpha in (1,2)
+    n2 = not relu and a.interval_mode in (None,'affine') and a.gadget_alpha in (1,2)
     n2_shape = (n2 and a.mode == 'keep-source' and 14 <= a.log_n <= 16 and 2 <= a.q_count <= 32 and
                 1 <= a.min_slots <= 1 << (a.log_n-1) and not a.min_slots & (a.min_slots-1))
     if (a.input_spec is None or not math.isfinite(a.input_bound) or a.input_bound <= 0 or
@@ -81,13 +81,15 @@ def native_compile(a):
             envelope = search_envelope(1 << a.log_n, 128, lambda rows: measure(rows, a.security_cache, estimator))
             profile = dict(schema='snabf.n2-profile.v1', log_n=a.log_n, slots=a.min_slots, q_count=a.q_count,
                            scale_mode=a.scale_mode or 'narrow', alpha=a.gadget_alpha, cap_bits=envelope['cap_bits'])
+            if a.interval_mode == 'affine': profile['schema']='snabf.n2-coslot-profile.v1'
             fields['n2_profile'] = json.dumps(profile,sort_keys=True,separators=(',',':')).encode('ascii')
             (publish/'search-envelope.json').write_text(json.dumps(envelope,sort_keys=True,allow_nan=False)+'\n')
         (publish/'source.mlir').write_text(carrier(fields),encoding='ascii')
         run('--snabf-native-plan=proposal=../proposal.json','source.mlir','-o','planned.mlir')
         proposal = json.loads((tmp/'proposal.json').read_bytes(), object_pairs_hook=unique_fields)
         plan = proposal['plan']
-        if n2 and (plan['n2_search']['cap_bits'] != envelope['cap_bits'] or plan['n2_search']['alpha'] != a.gadget_alpha or
+        if n2 and (plan['n2_search'].get('linear_entry_policy') != ('co-slot-v1' if a.interval_mode=='affine' else None) or
+                   plan['n2_search']['cap_bits'] != envelope['cap_bits'] or plan['n2_search']['alpha'] != a.gadget_alpha or
                    plan['n2_search']['scale_mode'] != profile['scale_mode'] or plan['ring'] != 1 << a.log_n or
                    plan['slots'] != a.min_slots or len(plan['q']) != a.q_count or len(plan['p']) != a.gadget_alpha):
             raise ValueError('[SNABF_NATIVE_PROFILE] N2 plan does not bind the requested coordinates')
