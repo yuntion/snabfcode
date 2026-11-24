@@ -35,6 +35,7 @@ struct NativeArithmeticProgram {
 };
 
 void configureNativeRelu(ArithmeticOptions &,pass3::Options &);
+pass3::Solution searchSpatialPhysical(const NativeArithmeticProgram &, const pass3::Options &);
 // First concrete arm of the ReLU profile, not an admission or an estimate.
 pass3::Solution nativeReluFixedBasis(const NativeArithmeticProgram &);
 inline constexpr unsigned nativeReluArms=8;

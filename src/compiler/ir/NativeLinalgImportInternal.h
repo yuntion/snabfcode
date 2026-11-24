@@ -1,6 +1,7 @@
 #pragma once
 
 #include "NativeLinalgImport.h"
+#include "NativeSpatialImport.h"
 #include "mlir/AsmParser/AsmParserState.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/Linalg/IR/Linalg.h"
@@ -44,7 +45,7 @@ using CheckedMatvec = llvm::function_ref<LogicalResult(const Source &, mlir::lin
                                                        const ValueIDs &, StringRef resultID)>;
 LogicalResult inspectWithMatvecs(StringRef bytes, StringRef name, StringRef spec,
                                  json::Object &receipt, llvm::raw_ostream &diagnostics,
-                                 CheckedMatvec visit);
+                                 CheckedMatvec visit, CheckedSpatial spatial = nullptr);
 LogicalResult lockActivation(const Source &, mlir::linalg::GenericOp,
                              const ValueIDs &, StringRef site, json::Object &lock);
 } // namespace snabf::native

@@ -1,5 +1,6 @@
 #include "NativePhysical.h"
 #include "NativeCoSlotEntry.h"
+#include "NativeSpatialImport.h"
 #include "NativeReluReplay.h"
 #include "pass3/ConcreteVerifier.h"
 #include "llvm/ADT/StringExtras.h"
@@ -75,7 +76,9 @@ R nativeBlockSwitchError(const ScaleDomain &d,int level) {
   return R(10)*d.ring_n*d.ring_n*sum/P;
 }
 
-Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solution &input,const pass3::Options &opt,const R &budget,Object *audit,pass3::Solution *verified) {
+Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solution &input,const pass3::Options &requested,const R &budget,Object *audit,pass3::Solution *verified) {
+  const auto opt=spatialOptions(p,requested);
+  const bool spatial=hasSpatialSource(p.source);
   const auto &g=p.graph; auto s=input;
   auto replay=pass3::replay(g,opt,s);
   const bool relu=!p.reluSpans.empty();
@@ -118,8 +121,10 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
       scope.emplace(rs,v.id,v.err+abs(v.s.effective/v.s.metadata-1)*v.mag);
     }
     Object rec{{"id",e.id},{"op",pass3::name(e.op)},{"level",e.level},{"inputs",ints(e.inputs)},{"shift",e.shift}};
+    if(spatial && e.linearEntry>=0) rec["co_slot"]=Object{{"entrance",e.linearEntry},{"inherited_gain",e.entryGain},
+                                              {"ideal_magnitude",e.magnitude}};
     auto wire=[&](size_t j)->const Wire&{return wires.at(e.inputs.at(j));};
-    const int origin=e.linearEntry; const bool tracked=n2 && opt.coSlotMagnitude && origin>=0;
+    const int origin=e.linearEntry; const bool tracked=!spatial && n2 && opt.coSlotMagnitude && origin>=0;
     auto get=[&](const Wire &v){need(tracked && size_t(origin)<i,"invalid route origin");
       return entry::from(v,wires.at(origin),origin,p.source.width);};
     auto put=[&](Wire &v,entry::Split z){entry::bind(v,std::move(z),origin,p.source.width);};
@@ -190,7 +195,7 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
       }
       case O::AddPlain: {
         auto &a=wire(0); auto pt=plain(a.s.metadata,false);
-        Wire addend{"pt:"+e.id,pt,rat(std::abs(p.publicOperands.at(i).at(0))),N/pt.metadata};
+        Wire addend{"pt:"+e.id,pt,rat(publicMagnitude(p.publicOperands.at(i))),N/pt.metadata};
         if(scope)scope->ids[addend.id]=scope->encoded(rat(p.publicOperands.at(i).at(0)),pt.effective/pt.metadata,N/pt.metadata,e.id);
         auto y=join(a,addend,e.id);w.s=y.s;w.err=y.err;break;
       }
@@ -293,11 +298,12 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
     {"edges",std::move(records)},{"input_domain",Array{*(*port.getArray("domain"))[0].getAsNumber(),*(*port.getArray("domain"))[1].getAsNumber()}},{"local_join_budget",budget.get_str()},
     {"engineering_upper",pass2::upperDouble(total)},{"probabilistic_cert_issued",false}};
   if(relu){result["relu_witness"]=nativeReluWitness(p);result["relu_jacobian"]=std::move(proofs);}
+  bindSpatialWitness(p.source, result);
   if(n2) result["n2_search"]=Object{{"alpha",opt.alpha},{"scale_mode",opt.heterogeneous?"wide":"narrow"},
     {"min_scale",opt.minScale},{"max_scale",opt.maxScale},{"max_k",opt.maxK},{"cap_bits",int(opt.securityCap)},
     {"heir_scale_anchor",opt.heirScaleAnchor},{"prime_bw",Array{opt.primeWidthMin,opt.primeWidthMax}},
     {"aux_margin_bits",opt.auxMarginBits}};
-  if(n2 && opt.coSlotMagnitude)(*result.getObject("n2_search"))["linear_entry_policy"]="co-slot-v1";
+  if(!spatial && n2 && opt.coSlotMagnitude)(*result.getObject("n2_search"))["linear_entry_policy"]="co-slot-v1";
   auto canonical=llvm::formatv("{0}",llvm::json::Value(Object(result))).str();
   result["emit_sha256"]=llvm::toHex(llvm::SHA256::hash(llvm::arrayRefFromStringRef(canonical)),true);
   if(verified){s.errors.clear();for(const auto &w:wires)s.errors.push_back(pass2::upperDouble(w.err+abs(w.s.effective/w.s.metadata-1)*w.mag));*verified=std::move(s);}

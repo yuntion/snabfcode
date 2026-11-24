@@ -84,7 +84,8 @@ LogicalResult deriveNativeLinear(StringRef bytes, StringRef name, StringRef spec
   auto visit = [&](const Source &s, linalg::MatvecOp op, const ValueIDs &ids, StringRef id) {
     return collect(s, op, ids, id, p);
   };
-  if (failed(inspectWithMatvecs(bytes, name, spec, p.inspection, diagnostics, visit))) return failure();
+  auto spatial = [&](NativeMatvec &&m) { return routeSpatial(p, std::move(m)); };
+  if (failed(inspectWithMatvecs(bytes, name, spec, p.inspection, diagnostics, visit, spatial))) return failure();
   if (p.matvecs.empty()) {
     diagnostics << name << ":1:1: error: [SNABF_NATIVE_LINEAR_EMPTY] no verified matvec\n";
     return failure();

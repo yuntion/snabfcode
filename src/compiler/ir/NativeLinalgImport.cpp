@@ -25,6 +25,7 @@ struct Graph {
   const Source &s;
   Entry &entry;
   CheckedMatvec visit;
+  CheckedSpatial spatial;
   ValueIDs ids;
   llvm::DenseMap<Value, Role> roles;
   json::Array nodes, locks, outputs;
@@ -148,6 +149,21 @@ struct Graph {
       if (failed(fill(f))) return failure();
       role = Role::ZeroInit;
       node["kind"] = "zero_fill";
+    } else if (name=="snabf.bilinear") {
+      if (op.getNumOperands()!=2 || op.getNumRegions() || op.getNumSuccessors() || op.getPropertiesAsAttribute() ||
+          op.getOperand(0).getType()!=entry.vector || op.getOperand(1).getType()!=entry.vector ||
+          roles.lookup(op.getOperand(0))!=Role::Data || roles.lookup(op.getOperand(1))!=Role::Data ||
+          result.getType()!=entry.vector || failed(s.attrs(&op,{})))
+        return s.reject(&op,"[SNABF_BILINEAR] expected two ordered encrypted vectors");
+      node["kind"]="bilinear";
+    } else if (isSpatialSource(&op)) {
+      if (op.getNumOperands()!=2 || roles.lookup(op.getOperand(0))!=Role::Data ||
+          roles.lookup(op.getOperand(1))!=Role::Literal || result.getType()!=entry.vector ||
+          op.getOperand(0).getType()!=entry.vector || op.getOperand(1).getType()!=entry.vector)
+        return s.reject(&op, "[SNABF_SPATIAL_SSA] expected packed data and public dense outs");
+      if (failed(inspectSpatial(s, &op, entry.vector.getDimSize(0), ids.lookup(op.getOperand(0)),
+                                ids.lookup(op.getOperand(1)), id, node, spatial))) return failure();
+      node["kind"] = "spatial_linear";
     } else if (auto m = dyn_cast<linalg::MatvecOp>(op)) {
       if (failed(matvec(m))) return failure();
       if (visit && failed(visit(s, m, ids, id))) return failure();
@@ -185,10 +201,11 @@ struct Graph {
 
 LogicalResult inspectWithMatvecs(StringRef bytes, StringRef sourceName, StringRef specBytes,
                                  json::Object &receipt, llvm::raw_ostream &diagnostics,
-                                 CheckedMatvec visit) {
+                                 CheckedMatvec visit, CheckedSpatial spatial) {
   DialectRegistry registry;
   registry.insert<func::FuncDialect, arith::ArithDialect, math::MathDialect, linalg::LinalgDialect,
                   tensor::TensorDialect, cf::ControlFlowDialect, scf::SCFDialect>();
+  registerSpatialSource(registry);
   MLIRContext ctx(registry, MLIRContext::Threading::DISABLED);
   ctx.printOpOnDiagnostic(false);
   llvm::SourceMgr mgr;
@@ -232,7 +249,7 @@ LogicalResult inspectWithMatvecs(StringRef bytes, StringRef sourceName, StringRe
   if (preflight.wasInterrupted() || failed(verify(module))) return failure();
   Entry entry;
   if (failed(inspectEntry(s, module, specBytes, entry))) return failure();
-  Graph g{s, entry, visit, {}, {}, {}, {}, {}};
+  Graph g{s, entry, visit, spatial, {}, {}, {}, {}, {}};
   Value x = entry.func.getArgument(0);
   g.ids[x] = "arg0";
   g.roles[x] = Role::Data;

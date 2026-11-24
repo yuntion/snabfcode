@@ -1,5 +1,7 @@
 #include "NativeArithmetic.h"
 #include "NativeCoSlotEntry.h"
+#include "NativeSpatialImport.h"
+#include "NativeBilinear.h"
 #include "NativePhysical.h"
 #include "AffineIntervalAnalyzer.h"
 #include "RouteSelection.h"
@@ -34,11 +36,11 @@ template<class I> double radius(I i) { return std::max(std::abs(i.lo),std::abs(i
 double word(uint64_t bits, unsigned width) {
   return width==32 ? static_cast<double>(std::bit_cast<float>(uint32_t(bits))) : std::bit_cast<double>(bits);
 }
-struct Data { int e; V value; double approximation; };
+using Data = BilinearValue;
 struct Builder {
   NativeArithmeticProgram &p;
   const ArithmeticOptions &config;
-  af::AffineIntervalAnalyzer af;
+  af::AffineIntervalAnalyzer af{};
   std::map<std::string,Data> data;
   size_t site=0;
   const std::vector<size_t> *choices=nullptr;
@@ -121,12 +123,28 @@ struct Builder {
     double bound=std::min(absmax(finalBound),radius(af.domain(result)));
     int merged=sum(id+".merge",giants,bound);
     ++site;
-    const int last=edge(id,O::Rescale,l-1,{merged},{1},bound);
-    if(tagEntry){entry::Lanes rows(w);
+    const bool hasBias = publicMagnitude(m.spatialBias) != 0;
+    int e = edge(hasBias ? id+".rescaled" : id,O::Rescale,l-1,{merged},{1},bound);
+    if (!m.spatialBias.empty()) {
+      annotateSpatialGains(p,x.e,first,e);
+    } else if (tagEntry) {
+      entry::Lanes rows(w);
       for(auto const &[off,diag]:m.diagonals)for(size_t j=0;j<w;++j)
         rows[j]+=entry::R(std::abs(word(diag.rowBits.at(j),m.elementBits)));
-      entry::tag(p,x.e,first,last,rows);}
-    return {last,result,mul(absmax(rowNorm),x.approximation)};
+      entry::tag(p,x.e,first,e,rows);
+    }
+    if (hasBias) {
+      std::vector<af::Interval> points;
+      for (double b : m.spatialBias) points.push_back({b,b});
+      result = af.add(result, af.source(points));
+      e = edge(id,O::AddPlain,l-1,{e},{1},radius(af.domain(result)));
+      p.publicOperands.emplace(e, m.spatialBias);
+    }
+    // Charge folded-coefficient roundoff against the source, not CKKS noise.
+    double err = mul(absmax(rowNorm), x.approximation);
+    if (m.weightRoundingL1 || m.biasRounding)
+      err = add(err, add(mul(m.weightRoundingL1, add(radius(af.domain(x.value)), x.approximation)), m.biasRounding));
+    return {e,result,err};
   }
   Data activation(const std::string &id, Data x, const llvm::json::Object &lock) {
     auto in=af.domain(x.value);
@@ -236,6 +254,8 @@ struct Builder {
       if(kind=="constant"||kind=="empty"||kind=="zero_fill") continue;
       const auto &args=*n.getArray("inputs"); auto arg=[&](size_t i){return args[i].getAsString()->str();};
       if(kind=="matvec") bind(id,linear(id,data.at(arg(1))));
+      else if(kind=="spatial_linear") bind(id,linear(id,data.at(arg(0))));
+      else if(kind=="bilinear") bind(id,lowerBilinear(p,af,id,data.at(arg(0)),data.at(arg(1))));
       else if(kind=="silu"||kind=="gelu_exact_erf"||kind=="relu") {
         const auto &lock=*locks.at(id); need(lock.getString("x")==arg(0),"unbound activation SSA input");
         bind(id,activation(id,data.at(arg(0)),lock));
@@ -295,7 +315,8 @@ mlir::LogicalResult deriveNativeArithmetic(llvm::StringRef bytes,llvm::StringRef
     diagnostics<<name<<": error: [SNABF_NATIVE_ARITHMETIC] "<<e.what()<<"\n"; return mlir::failure();
   }
 }
-pass3::Solution searchNativeParameters(const NativeArithmeticProgram &p,const pass3::Options &options,std::string *fixedRefusal) {
+pass3::Solution searchNativeParameters(const NativeArithmeticProgram &p,const pass3::Options &requested,std::string *fixedRefusal) {
+  const auto options=spatialOptions(p,requested);
   if(!p.reluSlotDomains.empty() && options.alpha==2) {
     // Try the large-P, matched inner levels first; admission is still a
     // fresh physical replay, and the public driver screens its exact Q/QP.
@@ -304,6 +325,7 @@ pass3::Solution searchNativeParameters(const NativeArithmeticProgram &p,const pa
       catch(const std::exception &e){if(fixedRefusal && fixedRefusal->empty())*fixedRefusal=e.what();}
     }
   }
+  if(hasSpatialSource(p.source)) return searchSpatialPhysical(p,options);
   auto candidate=pass3::optimize(p.graph,options);
   if(!p.reluSpans.empty()) {
     lowerNativePhysical(p,candidate,options,ExactRational(1)/(mpz_class(1)<<40),nullptr,&candidate);
@@ -321,6 +343,9 @@ mlir::LogicalResult specializeNativeArithmetic(llvm::StringRef bytes,llvm::Strin
     need(limit>0 && config.qCount>0 && config.qCount<=64 && config.activationTolerance>0 && std::isfinite(config.activationTolerance),"invalid native search budget");
     NativeLinearProgram source;
     if(mlir::failed(deriveNativeLinear(bytes,name,spec,config.domain,source,diagnostics))) return mlir::failure();
+    const bool spatial=hasSpatialSource(source);
+    need(!(spatial && options.alpha>0 && options.coSlotMagnitude),
+         "[SNABF_UNVALIDATED_SPATIAL_COSLOT_PROFILE] cannot combine the distinct explicit 17Q policy with a spatial source");
     std::vector<size_t> choices; std::string fixedWhy,lastWhy; size_t tried=0;
     std::map<std::string,size_t> rejected;
     for(size_t n=0;n<limit;++n) {

@@ -24,6 +24,9 @@ struct NativeMatvec {
   unsigned elementBits = 0;
   std::map<unsigned, NativeDiagonal> diagonals; // Key: physical left rotation mod N/2.
   std::vector<SubgroupRoute> candidates;        // Pass 1 candidates, not a selection.
+  // Spatial rows are already mapped to one physical period.
+  std::vector<double> spatialBias;
+  double weightRoundingL1 = 0, biasRounding = 0;
 };
 
 struct NativeLinearProgram {
