@@ -19,14 +19,24 @@ struct NativeDiagonal {
   std::vector<uint64_t> rowBits; // One logical period, before BSGS adjustment.
 };
 
+struct NativeLinearProgram;
+class BoundLinearRoute;
 struct NativeMatvec {
   std::string resultID, weightID, inputID, outsID, outsKind, weightSHA256;
   unsigned elementBits = 0;
   std::map<unsigned, NativeDiagonal> diagonals; // Key: physical left rotation mod N/2.
   std::vector<SubgroupRoute> candidates;        // Pass 1 candidates, not a selection.
   // Spatial rows are already mapped to one physical period.
-  std::vector<double> spatialBias;
+  std::vector<double> initialAccumulator;
+  std::vector<unsigned> inputSlots, outputSlots;
+  unsigned outsElementBits = 0;
+  std::vector<uint64_t> sourceOutsBits;
   double weightRoundingL1 = 0, biasRounding = 0;
+  const std::string &operatorSHA256() const { return operatorDigest; }
+private:
+  std::string operatorDigest, bindingDigest;
+  friend mlir::LogicalResult appendLinearSite(NativeLinearProgram &, NativeMatvec &&, unsigned);
+  friend mlir::LogicalResult verifyLinearSite(const NativeLinearProgram &, size_t);
 };
 
 struct NativeLinearProgram {
@@ -39,6 +49,12 @@ struct NativeLinearProgram {
   // exactly E caller-owned words. f32 words are zero-extended, never promoted.
   mlir::LogicalResult materializeMask(size_t site, size_t candidate, size_t term,
                                       std::span<uint64_t> bits) const;
+private:
+  std::string inspectionDigest;
+  void sealInspection();
+  friend mlir::LogicalResult verifyLinearSourceBindings(const NativeLinearProgram &);
+  friend mlir::LogicalResult deriveNativeLinear(llvm::StringRef, llvm::StringRef, llvm::StringRef,
+                                               PeriodicSingleDomain, NativeLinearProgram &, llvm::raw_ostream &);
 };
 
 // One parse of the supplied bytes. On any source/domain failure, leave out
@@ -49,4 +65,7 @@ mlir::LogicalResult deriveNativeLinear(llvm::StringRef sourceBytes, llvm::String
 // Consumes the inspection. Default-constructed or already consumed results
 // cannot produce a detached receipt.
 mlir::FailureOr<llvm::json::Object> takeNativeLinearReceipt(NativeLinearProgram &&program);
+// Opt-in v2: the v1 CLI receipt remains wire-compatible.
+mlir::FailureOr<llvm::json::Object> takeNativeLinearContractReceipt(NativeLinearProgram &&);
+
 } // namespace snabf::native

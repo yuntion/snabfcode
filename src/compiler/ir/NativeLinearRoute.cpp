@@ -1,3 +1,5 @@
+#include "GeneralLinalgImport.h"
+#include <numeric>
 #include "NativeLinearRoute.h"
 #include "NativeLinalgImportInternal.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
@@ -7,10 +9,7 @@
 
 using namespace mlir;
 namespace snabf::native {
-bool PeriodicSingleDomain::valid() const {
-  return logN >= 2 && logN <= 30 && std::has_single_bit(encodedSlots) &&
-         encodedSlots <= (1u << (logN - 1));
-}
+
 
 namespace {
 unsigned residue(int64_t d, unsigned modulus) {
@@ -52,7 +51,6 @@ LogicalResult collect(const Source &s, linalg::MatvecOp op, const ValueIDs &ids,
   m.weightSHA256 = llvm::toHex(hash.final(), /*LowerCase=*/true);
 
   const unsigned group = 1u << (p.domain.logN - 1);
-  std::vector<int64_t> offsets;
   for (unsigned r = 0; r < w; ++r) {
     // Choose the centered lift, including -w/2 at an even width's tie.
     int64_t d = 2 * r >= w ? int64_t(r) - w : int64_t(r);
@@ -62,12 +60,14 @@ LogicalResult collect(const Source &s, linalg::MatvecOp op, const ValueIDs &ids,
       diag.rowBits.push_back(words[row * w + (row + r) % w]);
     // Elide only all-positive-zero masks. Keep negative-zero payloads exact.
     if (llvm::all_of(diag.rowBits, [](uint64_t x) { return x == 0; })) continue;
-    offsets.push_back(d);
     m.diagonals.emplace(residue(d, group), std::move(diag));
   }
-  m.candidates = executableRoutes(p.domain.logN, offsets);
-  p.matvecs.push_back(std::move(m));
-  return success();
+  m.inputSlots.resize(w); std::iota(m.inputSlots.begin(), m.inputSlots.end(), 0u);
+  m.outputSlots = m.inputSlots;
+  m.outsElementBits = m.elementBits;
+  m.sourceOutsBits.assign(w, 0); // Both admitted matvec outs forms prove positive zero.
+  m.initialAccumulator.assign(w, 0.0);
+  return appendLinearSite(p, std::move(m), w);
 }
 } // namespace
 
@@ -90,26 +90,35 @@ LogicalResult deriveNativeLinear(StringRef bytes, StringRef name, StringRef spec
     diagnostics << name << ":1:1: error: [SNABF_NATIVE_LINEAR_EMPTY] no verified matvec\n";
     return failure();
   }
+  p.sealInspection();
+  if (failed(verifyLinearSourceBindings(p))) {
+    diagnostics << name << ":1:1: error: [SNABF_NATIVE_LINEAR_BINDING] invalid verified site or SSA binding\n";
+    return failure();
+  }
   out = std::move(p);
   return success();
 }
 
 LogicalResult NativeLinearProgram::materializeMask(size_t site, size_t candidate, size_t term,
                                                    std::span<uint64_t> bits) const {
-  if (!domain.valid() || !width || domain.encodedSlots % width || bits.size() != domain.encodedSlots ||
-      site >= matvecs.size() || candidate >= matvecs[site].candidates.size()) return failure();
-  const auto &m = matvecs[site];
-  const auto &terms = m.candidates[candidate].terms;
-  if (term >= terms.size()) return failure();
-  auto [d, baby, giant] = terms[term];
-  const unsigned group = 1u << (domain.logN - 1), slots = domain.encodedSlots;
-  auto it = m.diagonals.find(d);
-  if (it == m.diagonals.end() || it->second.rowBits.size() != width ||
-      residue(it->second.signedOffset, group) != d || baby >= group || giant >= group ||
-      (baby + giant) % group != d) return failure();
-  // Rot_g(mask * Rot_b(x)): the encoder needs Rot_-g(D_d), not D_d.
-  for (unsigned j = 0; j < slots; ++j)
-    bits[j] = it->second.rowBits[((j + slots - giant % slots) % slots) % width];
+  auto route = bindLinearRoute(*this, site, candidate);
+  return route ? route->materializeMask(term, bits) : failure();
+}
+
+LogicalResult BoundLinearRoute::materializeMask(size_t term, std::span<uint64_t> bits) const {
+  if (bits.size() != domain.encodedSlots || term >= terms.size()) return failure();
+  const auto &t = terms[term];
+  auto diagonal = diagonals.find(t.diagonal);
+  const unsigned group = 1u << (domain.logN - 1);
+  if (diagonal == diagonals.end() || diagonal->second.rowBits.size() != width ||
+      residue(diagonal->second.signedOffset, group) != t.diagonal ||
+      t.baby >= group || t.giant >= group || (t.baby + t.giant) % group != t.diagonal)
+    return failure();
+  // Giant rotation follows mask multiplication: put row j's word at j+giant.
+  const unsigned shift = t.giant % width;
+  for (unsigned j = 0; j < bits.size(); ++j)
+    bits[j] = diagonal->second.rowBits[(j % width + width - shift) % width];
   return success();
 }
+
 } // namespace snabf::native

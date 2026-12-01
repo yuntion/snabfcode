@@ -45,7 +45,7 @@ inline Split rescale(Split a,const R &gain,const R &rounding) {
   for(auto &v:a.lanes) v*=gain;
   a.fresh=gain*a.fresh+rounding;return a;
 }
-template<class Program> void tag(Program &p,int origin,int first,int last,const Lanes &sourceRows) {
+template<class Program> void tag(Program &p,int origin,int first,int last,const Lanes &sourceRows, size_t site) {
   using O=pass3::Op;const size_t w=sourceRows.size();
   require(w && p.source.domain.encodedSlots%w==0,"non-periodic co-slot entry");
   std::map<int,Lanes> gain{{origin,Lanes(w,1)}};
@@ -63,6 +63,8 @@ template<class Program> void tag(Program &p,int origin,int first,int last,const 
     const R peak=*std::max_element(v.begin(),v.end());double up=peak.get_d();
     if(std::isfinite(up) && R(up)<peak)up=std::nextafter(up,INFINITY);
     require(std::isfinite(up) && R(up)>=peak,"invalid co-slot upper conversion");
+    if (e.op == O::Baby || e.op == O::Giant)
+      require(e.routeSite >= 0 && size_t(e.routeSite) == site, "rotation bound to another linear site");
     e.linearEntry=origin;e.entryGain=up;gain.emplace(k,std::move(v));
   }
   require(sourceRows==gain.at(last),"routed gains disagree with original source row sums");

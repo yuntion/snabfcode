@@ -1,3 +1,4 @@
+#include "GeneralLinalgImport.h"
 #include "NativeSpatialImport.h"
 #include "NativeLinalgImportInternal.h"
 #include "NativeLinearRoute.h"
@@ -123,7 +124,7 @@ struct Map {
       it->second.rowBits[dst]=std::bit_cast<uint64_t>(val);
     }
     auto b=times(ch.gain,bias-ch.mean); b.lo+=ch.beta; b.hi+=ch.beta;
-    auto [value,err]=rounded(b); m.spatialBias[dst]=value;
+    auto [value,err]=rounded(b); m.initialAccumulator[dst]=value;
     maxW=std::max(maxW,werr); maxB=std::max(maxB,err);
     rows.push_back(numbers(sources)); divisors.push_back(divisor);
   }
@@ -163,7 +164,7 @@ LogicalResult inspectSpatial(const Source &s,Operation *op,unsigned period,Strin
     }
     if(failed(s.attrs(op,allowed))) return failure();
     NativeMatvec m; m.resultID=site.str(); m.inputID=input.str(); m.outsID=outs.str(); m.outsKind="public-dense";
-    m.weightID=m.resultID+".source-map"; m.elementBits=64; m.spatialBias.resize(w);
+    m.weightID=m.resultID+".source-map"; m.elementBits=64; m.initialAccumulator.resize(w);
     json::Object audit{{"op",kind.str()},{"site",site.str()},{"data",input.str()},{"outs",outs.str()},{"period",w}};
     Map map{w,m,audit}; Indices src,dst;
     if(rect) {
@@ -210,6 +211,12 @@ LogicalResult inspectSpatial(const Source &s,Operation *op,unsigned period,Strin
         map.row(r,reads,bias[r],fold[c],divisor);
       }
     }
+    m.inputSlots.assign(src.begin(), src.end());
+    m.outputSlots.assign(dst.begin(), dst.end());
+    auto rawOuts = cast<DenseFPElementsAttr>(init.getValue());
+    m.outsElementBits = rawOuts.getType().getElementTypeBitWidth();
+    for (const auto &v : rawOuts.getValues<llvm::APFloat>())
+      m.sourceOutsBits.push_back(v.bitcastToAPInt().getZExtValue());
     std::set<int> valid(dst.begin(),dst.end());
     for(int i=0;i<w;++i) require(valid.count(i) || bias[i]==0,"nonzero outs in inactive physical slot");
     map.finish(); audit["in_slots"]=numbers(src); audit["out_slots"]=numbers(dst);
@@ -222,7 +229,7 @@ LogicalResult inspectSpatial(const Source &s,Operation *op,unsigned period,Strin
     audit["linear_payload_sha256"]=llvm::toHex(hash.final(),true);
     // These are the actual values after folding; AddPlain's separate receipt
     // records the concrete level, scale, complete encoded words and digest.
-    audit["folded_outs"]=numbers(m.spatialBias);
+    audit["folded_outs"]=numbers(m.initialAccumulator);
     std::string canonical=llvm::formatv("{0}",json::Value(json::Object(audit))).str();
     m.weightSHA256=llvm::toHex(llvm::SHA256::hash(llvm::arrayRefFromStringRef(canonical)),true);
     node["spatial"]=std::move(audit);
@@ -231,15 +238,8 @@ LogicalResult inspectSpatial(const Source &s,Operation *op,unsigned period,Strin
 }
 
 LogicalResult routeSpatial(NativeLinearProgram &p,NativeMatvec &&m) {
-  unsigned w=m.spatialBias.size(), group=1u<<(p.domain.logN-1);
-  if(!w || p.domain.encodedSlots%w || (p.width && p.width!=w)) return failure();
-  p.width=w; std::map<unsigned,NativeDiagonal> physical; std::vector<int64_t> offsets;
-  for(auto &[_,diag]:m.diagonals) {
-    auto d=diag.signedOffset; offsets.push_back(d);
-    physical.emplace((d+group)%group,std::move(diag));
-  }
-  m.diagonals=std::move(physical); m.candidates=executableRoutes(p.domain.logN,offsets);
-  p.matvecs.push_back(std::move(m)); return success();
+  const auto period = static_cast<unsigned>(m.initialAccumulator.size());
+  return appendLinearSite(p, std::move(m), period);
 }
 // Inspect the re-imported source, never a seal's optional fields or an optimizer flag.
 void bindSpatialWitness(const NativeLinearProgram &p,json::Object &plan) {

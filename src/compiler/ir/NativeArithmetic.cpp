@@ -1,3 +1,4 @@
+#include "GeneralLinalgImport.h"
 #include "NativeArithmetic.h"
 #include "NativeCoSlotEntry.h"
 #include "NativeSpatialImport.h"
@@ -66,9 +67,15 @@ struct Builder {
     p.sourceValues.emplace(id,v.e);
   }
   Data linear(const std::string &id,Data x) {
-    const int first=p.graph.edges.size();
-    const auto &m=p.source.matvecs.at(site);
-    need(m.resultID==id,"route not bound to source matvec");
+    auto found = findLinearSite(p.source, id);
+    need(found.has_value(), "linear SSA site has no unique contract");
+    const size_t site = *found;
+    const auto &m = p.source.matvecs.at(site);
+    need(p.sourceValues.at(m.inputID) == x.e, "linear site bound to a different input SSA");
+    const auto selected = p.routeIndices.at(site);
+    auto binding = bindLinearRoute(p.source, site, selected);
+    need(binding.has_value(), "invalid linear site or selected route");
+    const size_t first = p.graph.edges.size();
     int l=level(x.e); need(l>=1,"no level for linear rescale");
     size_t choice=p.routeIndices.at(site), w=p.source.width;
     const auto &route=m.candidates.at(choice);
@@ -98,7 +105,7 @@ struct Builder {
       RotationTerm t{0,0,0};
       if(!route.terms.empty()) {
         t=route.terms[i];
-        need(mlir::succeeded(p.source.materializeMask(site,choice,i,bits)),"invalid selected rotation/mask");
+        need(mlir::succeeded(binding->materializeMask(i, bits)),"invalid selected rotation/mask");
       }
       if(!babies.contains(t.baby)) babies[t.baby]=rotation(x.e,t.baby,O::Baby);
       auto &g=groups[t.giant]; if(g.bounds.empty()) g.bounds.resize(w);
@@ -120,23 +127,21 @@ struct Builder {
     }
     double bound=std::min(absmax(finalBound),radius(af.domain(result)));
     int merged=sum(id+".merge",giants,bound);
-    ++site;
-    const bool hasBias = publicMagnitude(m.spatialBias) != 0;
+    ++this->site;
+    const bool hasBias = publicMagnitude(m.initialAccumulator) != 0;
     int e = edge(hasBias ? id+".rescaled" : id,O::Rescale,l-1,{merged},{1},bound);
-    if (!m.spatialBias.empty()) {
-      annotateSpatialGains(p,x.e,first,e);
-    } else if (tagEntry) {
+    {
       entry::Lanes rows(w);
       for(auto const &[off,diag]:m.diagonals)for(size_t j=0;j<w;++j)
         rows[j]+=entry::R(std::abs(word(diag.rowBits.at(j),m.elementBits)));
-      entry::tag(p,x.e,first,e,rows);
+      entry::tag(p,x.e,first,e,rows, site);
     }
     if (hasBias) {
       std::vector<af::Interval> points;
-      for (double b : m.spatialBias) points.push_back({b,b});
+      for (double b : m.initialAccumulator) points.push_back({b,b});
       result = af.add(result, af.source(points));
       e = edge(id,O::AddPlain,l-1,{e},{1},radius(af.domain(result)));
-      p.publicOperands.emplace(e, m.spatialBias);
+      p.publicOperands.emplace(e, m.initialAccumulator);
     }
     // Charge folded-coefficient roundoff against the source, not CKKS noise.
     double err = mul(absmax(rowNorm), x.approximation);
@@ -232,6 +237,7 @@ struct Builder {
     return {values.at(c.dag.output),value,add(local,mul(relu?1.:add(1,radius(in)),x.approximation))};
   }
   void build() {
+    need(mlir::succeeded(verifyLinearSourceBindings(p.source)), "invalid linear source bindings");
     auto &s=p.source; const auto &ins=s.inspection;
     const auto &port=*ins.getArray("inputs")->front().getAsObject();
     auto *dom=port.getArray("domain"); need(dom,"secret input has no bound domain");
