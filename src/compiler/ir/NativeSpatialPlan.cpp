@@ -1,29 +1,60 @@
 #include "NativePhysical.h"
 #include "pass3/ParameterMILP.h"
+#include <optional>
+#include <set>
+#include <tuple>
 
 namespace snabf::native {
-// Co-slot accounting prices the route; the stronger exact-scale physical
-// replay still gates issuance. Try tighter subranges of the original scale
-// window, without changing the security cap, target or verifier policy.
-pass3::Solution searchSpatialPhysical(const NativeArithmeticProgram &p,const pass3::Options &o) {
-  std::string last;
-  // An oversized (but still 128-bit screened) auxiliary prime can reduce
-  // exact switching noise on long rotation chains. Try it only if the whole
-  // ordinary scale window failed. The original cap and Q/P order still bind.
-  for(int extra:{0,2,4}) for(int d=o.minScale;d<=o.maxScale;++d) {
-    auto trial=o; trial.minScale=d;trial.auxMarginBits+=extra;
-    if(trial.auxMarginBits>59) continue;
+pass3::Solution searchNativeParameters(const NativeArithmeticProgram &p,
+                                       const pass3::Options &requested) {
+  pass3::validate(p.graph, requested);
+  auto supported = requested;
+  // The native materializer implements untruncated keys. Intersect this
+  // capability with maxK for proposals; replay sees the original request.
+  supported.maxK = 0;
+  const ExactRational joinBudget = ExactRational(1) / (mpz_class(1) << 40);
+  using Basis = std::tuple<int, std::vector<int64_t>, std::vector<int64_t>>;
+  std::set<Basis> replayed; // k is zero throughout this backend.
+  std::string firstRefusal;
+  auto propose = [&](const pass3::Options &trial) -> std::optional<pass3::Solution> {
+    pass3::Solution candidate;
     try {
-      auto s=pass3::optimize(p.graph,trial);
-      lowerNativePhysical(p,s,o,ExactRational(1)/(mpz_class(1)<<40));
-      return s;
-    } catch(const std::exception &e) {
-      last=e.what();
-      if(last!="exact-physical engineering allowance exceeded at sink" && last!="physical headroom exhausted" &&
-         last!="Pass 3 infeasible under requested scale, precision and QP bounds" &&
-         !llvm::StringRef(last).starts_with("unreplayable candidate:")) throw;
+      candidate = pass3::optimize(p.graph, trial);
+    } catch (const std::exception &error) {
+      if (llvm::StringRef(error.what()) != "Pass 3 infeasible under requested scale, precision and QP bounds")
+        throw;
+      return std::nullopt;
+    }
+    if (!replayed.emplace(candidate.scale, candidate.q, candidate.p).second)
+      return std::nullopt;
+    try {
+      pass3::Solution verified;
+      lowerNativePhysical(p, candidate, requested, joinBudget, nullptr, &verified);
+      return verified;
+    } catch (const std::invalid_argument &error) {
+      if (firstRefusal.empty()) firstRefusal = error.what();
+      return std::nullopt;
+    }
+  };
+
+  // Preserve Pass 3's objective across the whole window first. Only a real
+  // physical miss warrants searching the remaining deterministic strata.
+  if (auto s = propose(supported)) return std::move(*s);
+  if (!replayed.empty()) {
+    for (int d = requested.minScale; d <= requested.maxScale; ++d) {
+      const int lo = requested.alpha == 0 ? 1 : requested.alpha;
+      const int hi = requested.alpha == 0 ? 2 : requested.alpha;
+      for (int alpha = lo; alpha <= hi; ++alpha) {
+        if (supported.minScale == d && supported.maxScale == d && supported.alpha == alpha) continue;
+        auto trial = supported;
+        trial.minScale = trial.maxScale = d;
+        trial.alpha = alpha; // -1 remains legacy one-P, never an auto search.
+        if (auto s = propose(trial)) return std::move(*s);
+      }
     }
   }
-  throw std::invalid_argument("[SNABF_SPATIAL_PHYSICAL] no admitted candidate: "+last);
+  throw NativeParameterSearchExhausted("no admitted native candidate; physical_replays=" +
+      std::to_string(replayed.size()) + "; " + (firstRefusal.empty() ?
+      "Pass 3 infeasible under requested scale, precision and QP bounds" : firstRefusal));
 }
 } // namespace snabf::native

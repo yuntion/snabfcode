@@ -1,3 +1,4 @@
+#include <limits>
 #include "NativePhysical.h"
 #include "NativeCoSlotEntry.h"
 #include "NativeSpatialImport.h"
@@ -77,15 +78,14 @@ R nativeBlockSwitchError(const ScaleDomain &d,int level) {
 }
 
 Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solution &input,const pass3::Options &requested,const R &budget,Object *audit,pass3::Solution *verified) {
-  const auto opt=spatialOptions(p,requested);
-  const bool spatial=hasSpatialSource(p.source);
+  const auto &opt=requested;
   const auto &g=p.graph; auto s=input;
   auto replay=pass3::replay(g,opt,s);
   const bool relu=!p.reluSpans.empty();
-  const bool n2=!relu && opt.alpha>0;
-  if(relu) need(g.n==65536 && g.levels==29 && s.p.size()==2 && opt.alpha==2 && opt.maxK==0 &&
-    opt.securityCap==1400 && opt.tolerance==0x1p-12 && p.reluSpans.size()==p.reluSlotDomains.size() &&
-    std::all_of(g.edges.begin(),g.edges.end(),[&](auto &e){return !e.ring || e.ring==g.n;}),"wrong native ReLU profile");
+  const bool reportSearch = opt.blockSearch() || opt.coSlotMagnitude;
+  need(p.reluSpans.size()==p.reluSlotDomains.size(), "unmatched native ReLU witness");
+  need(std::all_of(g.edges.begin(),g.edges.end(),[&](const auto &e){return !e.ring || e.ring==g.n;}),
+       "unsupported ring transition in native physical replay");
   // The scalar replay validates the concrete basis and scales before its
   // triangle-bound arithmetic. Only that latter model can be superseded,
   // starting at the first bound ReLU site. Every physical edge is rechecked.
@@ -98,9 +98,9 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
     replace|=replay.reason=="sink approximation + arithmetic bound exceeds target";
   }
   if(!replay.reason.empty()&&!replace) throw std::invalid_argument("unreplayable candidate: "+replay.reason);
-  need((s.p.size()==1 || (s.p.size()==2 && opt.alpha==2)) &&
-       std::all_of(s.k.begin(),s.k.end(),[](int k){return k==0;}),"unsupported native special-basis/truncation profile");
-  need(!n2 || size_t(opt.alpha)==s.p.size(),"N2 alpha does not match the concrete P basis");
+  need((s.p.size()==1 || s.p.size()==2) && opt.admits(static_cast<int>(s.p.size())) &&
+       std::all_of(s.k.begin(),s.k.end(),[](int k){return k==0;}),
+       "unsupported native special-basis/truncation profile");
   need(s.scale<=53 && budget>=0 && opt.guardBits==1,"unsupported encoding/guard policy");
   ScaleDomain d{"native.source",g.n,s.scale,{s.q.begin(),s.q.end()},{s.p.begin(),s.p.end()}};
   d.check(g.levels-1);
@@ -121,10 +121,10 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
       scope.emplace(rs,v.id,v.err+abs(v.s.effective/v.s.metadata-1)*v.mag);
     }
     Object rec{{"id",e.id},{"op",pass3::name(e.op)},{"level",e.level},{"inputs",ints(e.inputs)},{"shift",e.shift}};
-    if(spatial && e.linearEntry>=0) rec["co_slot"]=Object{{"entrance",e.linearEntry},{"inherited_gain",e.entryGain},
+    if(opt.coSlotMagnitude && e.linearEntry>=0) rec["co_slot"]=Object{{"entrance",e.linearEntry},{"inherited_gain",e.entryGain},
                                               {"ideal_magnitude",e.magnitude}};
     auto wire=[&](size_t j)->const Wire&{return wires.at(e.inputs.at(j));};
-    const int origin=e.linearEntry; const bool tracked=!spatial && n2 && opt.coSlotMagnitude && origin>=0;
+    const int origin=e.linearEntry; const bool tracked=opt.coSlotMagnitude && origin>=0;
     auto get=[&](const Wire &v){need(tracked && size_t(origin)<i,"invalid route origin");
       return entry::from(v,wires.at(origin),origin,p.source.width);};
     auto put=[&](Wire &v,entry::Split z){entry::bind(v,std::move(z),origin,p.source.width);};
@@ -208,7 +208,7 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
       case O::Baby: case O::Giant:case O::Relin: {
         auto &a=wire(0);w.s=a.s;
         if(!switchTerms.contains(e.level)) switchTerms.emplace(e.level,nativeBlockSwitchError(d,e.level));
-        if(n2) rec["ks_before_round"]=switchTerms.at(e.level).get_str();
+        if(reportSearch) rec["ks_before_round"]=switchTerms.at(e.level).get_str();
         if(scope){need(e.op==O::Relin,"non-scalar key switch inside ReLU");
           auto key=scope->fresh(scope->ids.at(a.id),switchTerms.at(e.level)/w.s.metadata,e.id+":block-ks");
           scope->ids[e.id]=scope->fresh(key,round/w.s.metadata,e.id+":round");break;}
@@ -257,8 +257,12 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
         catch(const std::overflow_error&){endpoints.push_back(Object{{"x",x.get_str()},{"nonfinite",true}});}}
       (*audit)["endpoint_enclosures"]=std::move(endpoints);
       (*audit)["box_point_witnesses"]=std::move(witness);}
-    const bool fine=s.scale==46 && s.p==nativeReluBasis(p,6).p && s.q==nativeReluBasis(p,6).q;
-    auto proof=pass2::relu_jacobian::prove(scope->circuit,lo,hi,4,10,fine?10:0,opt.tolerance/6);
+      // The subdivision cap bounds proof work. Allocate the available arithmetic
+      // allowance across actual graph edges as a refinement hint only; the
+      // independently computed enclosure and original sink limit decide admission.
+      const double refineTarget=std::max(std::numeric_limits<double>::min(),
+          (opt.tolerance-g.approximation)/std::max<size_t>(1,g.edges.size()));
+    auto proof=pass2::relu_jacobian::prove(scope->circuit,lo,hi,4,10,10,refineTarget);
     Array sources,edges,joinsChecked;
     for(size_t j=0;j<scope->circuit.nodes.size();++j){auto &n=scope->circuit.nodes[j];if(n.radius==0)continue;
       auto gain=proof.outputGain.find(j);sources.push_back(Object{{"id",n.name},{"radius",n.radius.get_str()},
@@ -299,11 +303,11 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
     {"engineering_upper",pass2::upperDouble(total)},{"probabilistic_cert_issued",false}};
   if(relu){result["relu_witness"]=nativeReluWitness(p);result["relu_jacobian"]=std::move(proofs);}
   bindSpatialWitness(p.source, result);
-  if(n2) result["n2_search"]=Object{{"alpha",opt.alpha},{"scale_mode",opt.heterogeneous?"wide":"narrow"},
+  if(reportSearch) result["n2_search"]=Object{{"alpha",opt.alpha},{"scale_mode",opt.heterogeneous?"wide":"narrow"},
     {"min_scale",opt.minScale},{"max_scale",opt.maxScale},{"max_k",opt.maxK},{"cap_bits",int(opt.securityCap)},
     {"heir_scale_anchor",opt.heirScaleAnchor},{"prime_bw",Array{opt.primeWidthMin,opt.primeWidthMax}},
     {"aux_margin_bits",opt.auxMarginBits}};
-  if(!spatial && n2 && opt.coSlotMagnitude)(*result.getObject("n2_search"))["linear_entry_policy"]="co-slot-v1";
+  if(opt.coSlotMagnitude)(*result.getObject("n2_search"))["linear_entry_policy"]="co-slot-v1";
   if(opt.parameterSpace) result["parameter_space_sha256"]=llvm::toHex(
     llvm::SHA256::hash(llvm::arrayRefFromStringRef(opt.parameterRequest)),true);
   auto canonical=llvm::formatv("{0}",llvm::json::Value(Object(result))).str();

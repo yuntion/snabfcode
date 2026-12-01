@@ -242,20 +242,6 @@ LogicalResult routeSpatial(NativeLinearProgram &p,NativeMatvec &&m) {
   p.matvecs.push_back(std::move(m)); return success();
 }
 // Inspect the re-imported source, never a seal's optional fields or an optimizer flag.
-bool hasSpatialSource(const NativeLinearProgram &p) {
-  const auto *nodes=p.inspection.getArray("nodes");
-  if(!nodes) throw std::invalid_argument("source graph has no inspected nodes");
-  bool found=false;
-  for(const auto &item:*nodes) {
-    const auto *node=item.getAsObject();
-    if(!node) throw std::invalid_argument("invalid inspected source node");
-    const bool spatial=node->getString("kind")=="spatial_linear";
-    if(spatial!=(node->getObject("spatial")!=nullptr))
-      throw std::invalid_argument("spatial source kind and witness disagree");
-    found|=spatial;
-  }
-  return found;
-}
 void bindSpatialWitness(const NativeLinearProgram &p,json::Object &plan) {
   json::Array sites; for(const auto &j:*p.inspection.getArray("nodes"))
     if(auto *s=j.getAsObject()->getObject("spatial")) sites.push_back(json::Object(*s));
@@ -284,10 +270,5 @@ void annotateSpatialGains(NativeArithmeticProgram &p,int entrance,size_t first,i
     }
     e.linearEntry=entrance; e.entryGain=upper(*std::max_element(v.begin(),v.end()));
   }
-}
-pass3::Options spatialOptions(const NativeArithmeticProgram &p,pass3::Options options) {
-  if(hasSpatialSource(p.source))
-    options.coSlotMagnitude=true;
-  return options;
 }
 } // namespace snabf::native

@@ -5,7 +5,6 @@
 #include "mlir/IR/DialectRegistry.h"
 #include <vector>
 namespace mlir { class Operation; }
-namespace snabf::pass3 { struct Options; }
 
 namespace snabf::native {
 struct Source;
@@ -20,8 +19,6 @@ mlir::LogicalResult inspectSpatial(const Source &, mlir::Operation *, unsigned p
     llvm::json::Object &node, CheckedSpatial);
 mlir::LogicalResult routeSpatial(NativeLinearProgram &, NativeMatvec &&);
 void annotateSpatialGains(NativeArithmeticProgram &, int entrance, size_t first, int rescaled);
-bool hasSpatialSource(const NativeLinearProgram &);
-pass3::Options spatialOptions(const NativeArithmeticProgram &, pass3::Options);
 void bindSpatialWitness(const NativeLinearProgram &, llvm::json::Object &plan);
 double publicMagnitude(const std::vector<double> &);
 } // namespace snabf::native

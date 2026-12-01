@@ -4,6 +4,7 @@
 #include "pass2/CompositePolyDP.h"
 #include "pass3/GadgetNoiseContract.h"
 #include <set>
+#include <stdexcept>
 
 namespace snabf::native {
 // One periodic ciphertext; Pass 1 is priced in work/key counts, not time.
@@ -12,7 +13,8 @@ struct ArithmeticOptions {
   int qCount = 8;
   double activationTolerance = 0x1p-16;
   pass2::DPOptions polynomial;
-  bool nativeRelu = false;
+  bool nativeRelu = false; // Allow a source-witnessed ReLU.
+  bool requireReluWitness = false; // Opt-in historical audit, not a capability.
 };
 
 struct NativeArithmeticProgram {
@@ -35,8 +37,8 @@ struct NativeArithmeticProgram {
 };
 
 void configureNativeRelu(ArithmeticOptions &,pass3::Options &);
-pass3::Solution searchSpatialPhysical(const NativeArithmeticProgram &, const pass3::Options &);
-// First concrete arm of the ReLU profile, not an admission or an estimate.
+// Historical audit fixtures only. Neither search nor the checker selects a
+// basis by comparing the source, its witness, or its parameters to these arms.
 pass3::Solution nativeReluFixedBasis(const NativeArithmeticProgram &);
 inline constexpr unsigned nativeReluArms=8;
 pass3::Solution nativeReluBasis(const NativeArithmeticProgram &, unsigned arm);
@@ -45,9 +47,13 @@ pass3::Solution nativeReluBasis(const NativeArithmeticProgram &, unsigned arm);
 mlir::LogicalResult deriveNativeArithmetic(llvm::StringRef bytes, llvm::StringRef sourceName,
     llvm::StringRef inputSpec, const ArithmeticOptions &, NativeArithmeticProgram &,
     llvm::raw_ostream &diagnostics);
-// A replayed candidate, NOT a concrete security-oracle decision.
-pass3::Solution searchNativeParameters(const NativeArithmeticProgram &, const pass3::Options &,
-                                       std::string *fixedRefusal=nullptr);
+class NativeParameterSearchExhausted : public std::runtime_error {
+public:
+  using std::runtime_error::runtime_error;
+};
+// The physical replay, not merely the MILP proposal. Security-oracle approval
+// for the returned exact Q/P remains a separate issuance requirement.
+pass3::Solution searchNativeParameters(const NativeArithmeticProgram &, const pass3::Options &);
 
 // Try distinct certified Pass 2 schedules against the unchanged Pass 3
 // options. The frontier for a downstream activation depends on its parents.

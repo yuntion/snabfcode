@@ -5,8 +5,6 @@
 #include "NativePhysical.h"
 #include "AffineIntervalAnalyzer.h"
 #include "RouteSelection.h"
-#include "pass3/ConcreteVerifier.h"
-#include "pass3/ParameterMILP.h"
 #include "pass3/PrimeInstantiator.h"
 #include "llvm/ADT/APFloat.h"
 #include <algorithm>
@@ -152,7 +150,7 @@ struct Builder {
     need(in.lo>=*decl[0].getAsNumber() && in.hi<=*decl[1].getAsNumber(),"computed activation domain exceeds source declaration");
     bool gelu=lock.getString("kind")=="gelu_exact_erf";
     bool relu=lock.getString("kind")=="relu";
-    need(!relu || config.nativeRelu,"[SNABF_NATIVE_RELU_PROFILE] composite ReLU requires the explicit affine two-P profile");
+    need(!relu || config.nativeRelu,"[SNABF_NATIVE_RELU_PROFILE] this request does not enable witnessed ReLU certification");
     if(relu) for(const auto &slot:af.slots(x.value))
       p.reluSlotDomains[id].push_back({slot.enclosure.lo,slot.enclosure.hi});
     const std::string key=gelu?"gelu":"silu";
@@ -267,7 +265,7 @@ struct Builder {
       } else throw std::invalid_argument("unsupported encrypted source operation: "+kind);
     }
     need(site==s.matvecs.size(),"unused source route");
-    if(config.nativeRelu) need(std::any_of(p.polynomials.begin(),p.polynomials.end(),[](auto &c){return c.relu.has_value();}),
+    if(config.requireReluWitness) need(std::any_of(p.polynomials.begin(),p.polynomials.end(),[](auto &c){return c.relu.has_value();}),
       "[SNABF_NATIVE_RELU_PROFILE] explicit profile needs an original ReLU witness");
     auto out=data.at(ins.getArray("outputs")->front().getAsObject()->getString("value")->str());
     p.graph.sink=out.e; p.graph.approximation=out.approximation;
@@ -276,7 +274,7 @@ struct Builder {
 } // namespace
 
 void configureNativeRelu(ArithmeticOptions &a,pass3::Options &o) {
-  a.domain={16,4096}; a.qCount=29; a.nativeRelu=true;
+  a.domain={16,4096}; a.qCount=29; a.nativeRelu=true; a.requireReluWitness=true;
   a.polynomial.degrees={3,5,7}; a.polynomial.maxDepth=28; a.polynomial.composed=true;
   o.maxK=0; o.alpha=2; o.maxScale=47; o.securityCap=1400; // search envelope, never a security decision
   a.activationTolerance=o.tolerance;
@@ -315,27 +313,6 @@ mlir::LogicalResult deriveNativeArithmetic(llvm::StringRef bytes,llvm::StringRef
     diagnostics<<name<<": error: [SNABF_NATIVE_ARITHMETIC] "<<e.what()<<"\n"; return mlir::failure();
   }
 }
-pass3::Solution searchNativeParameters(const NativeArithmeticProgram &p,const pass3::Options &requested,std::string *fixedRefusal) {
-  const auto options=spatialOptions(p,requested);
-  if(!p.reluSlotDomains.empty() && options.alpha==2) {
-    // Try the large-P, matched inner levels first; admission is still a
-    // fresh physical replay, and the public driver screens its exact Q/QP.
-    for(unsigned a:{6u,0u,1u,2u,3u,4u,5u,7u}){auto fixed=nativeReluBasis(p,a);
-      try{lowerNativePhysical(p,fixed,options,ExactRational(1)/(mpz_class(1)<<40),nullptr,&fixed);return fixed;}
-      catch(const std::exception &e){if(fixedRefusal && fixedRefusal->empty())*fixedRefusal=e.what();}
-    }
-  }
-  if(hasSpatialSource(p.source)) return searchSpatialPhysical(p,options);
-  auto candidate=pass3::optimize(p.graph,options);
-  if(!p.reluSpans.empty()) {
-    lowerNativePhysical(p,candidate,options,ExactRational(1)/(mpz_class(1)<<40),nullptr,&candidate);
-    return candidate;
-  }
-  auto result=pass3::replay(p.graph,options,candidate);
-  if(!result.reason.empty()) throw std::invalid_argument("native concrete replay: "+result.reason);
-  return candidate;
-}
-
 mlir::LogicalResult specializeNativeArithmetic(llvm::StringRef bytes,llvm::StringRef name,llvm::StringRef spec,
     const ArithmeticOptions &config,const pass3::Options &options,size_t limit,NativeArithmeticProgram &out,
     pass3::Solution &solution,size_t &attempts,llvm::raw_ostream &diagnostics) {
@@ -343,31 +320,29 @@ mlir::LogicalResult specializeNativeArithmetic(llvm::StringRef bytes,llvm::Strin
     need(limit>0 && config.qCount>0 && config.qCount<=64 && config.activationTolerance>0 && std::isfinite(config.activationTolerance),"invalid native search budget");
     NativeLinearProgram source;
     if(mlir::failed(deriveNativeLinear(bytes,name,spec,config.domain,source,diagnostics))) return mlir::failure();
-    const bool spatial=hasSpatialSource(source);
-    need(!(spatial && options.alpha>0 && options.coSlotMagnitude),
-         "[SNABF_UNVALIDATED_SPATIAL_COSLOT_PROFILE] cannot combine the distinct explicit 17Q policy with a spatial source");
-    std::vector<size_t> choices; std::string fixedWhy,lastWhy; size_t tried=0;
+    std::vector<size_t> choices; std::string lastWhy; size_t tried=0;
     std::map<std::string,size_t> rejected;
     for(size_t n=0;n<limit;++n) {
       NativeArithmeticProgram p; p.source=std::move(source);
       Builder b{p,config}; b.choices=&choices;
-      b.tagEntry=options.alpha>0 && options.coSlotMagnitude && !config.nativeRelu;
+      b.tagEntry=options.coSlotMagnitude;
       ++tried;
       try {
         b.build();
         if(p.graph.approximation<options.tolerance) {
-          auto s=searchNativeParameters(p,options,&fixedWhy);
+          auto s=searchNativeParameters(p,options);
           out=std::move(p); solution=std::move(s); attempts=n+1; return mlir::success();
         } else lastWhy="approximation already exhausts sink allowance";
+      } catch(const NativeParameterSearchExhausted &e) {
+        lastWhy=e.what();
       } catch(const std::exception &e) {
         llvm::StringRef why=e.what();
         lastWhy=why.str();
-        if(why!="Pass 3 infeasible under requested scale, precision and QP bounds" &&
-           why!="no certified polynomial at available depth/tolerance" &&
+        if(why!="no certified polynomial at available depth/tolerance" &&
            why!="no level for linear rescale" && why!="computed activation domain exceeds source declaration") throw;
         if(b.counts.empty()) throw;
       }
-      if(b.tagEntry)++rejected[lastWhy];
+      ++rejected[lastWhy];
       source=std::move(p.source);
       choices.resize(b.counts.size());
       while(!choices.empty()) {
@@ -377,15 +352,10 @@ mlir::LogicalResult specializeNativeArithmetic(llvm::StringRef bytes,llvm::Strin
       }
       if(choices.empty()) break;
     }
-    if(config.nativeRelu) throw std::runtime_error("[SNABF_NATIVE_RELU_INFEASIBLE] schedules="+std::to_string(tried)+
-      "; first fixed arm: "+(fixedWhy.empty()?"not reached":fixedWhy)+"; last: "+lastWhy);
-    if(options.alpha>0 && options.coSlotMagnitude) {
-      std::string message="[SNABF_NATIVE_SEARCH_EXHAUSTED] schedules="+std::to_string(tried)+
-        "; schedule_limit="+std::to_string(limit)+"; remaining_choices="+(choices.empty()?"false":"true");
-      for(auto &[why,count]:rejected)message+="; "+why+"="+std::to_string(count);
-      throw std::runtime_error(message);
-    }
-    throw std::runtime_error("no concrete native schedule within bounded certified search");
+    std::string message="[SNABF_NATIVE_SEARCH_EXHAUSTED] schedules="+std::to_string(tried)+
+      "; schedule_limit="+std::to_string(limit)+"; remaining_choices="+(choices.empty()?"false":"true");
+    for(const auto &[why,count]:rejected) message+="; "+why+"="+std::to_string(count);
+    throw std::runtime_error(message);
   } catch(const std::exception &e) {
     diagnostics<<name<<": error: [SNABF_NATIVE_ARITHMETIC] "<<e.what()<<"\n"; return mlir::failure();
   }
