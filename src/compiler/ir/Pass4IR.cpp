@@ -881,7 +881,9 @@ static SearchPolicy readPolicy(ModuleOp m, bool admitting = true) {
 // Always starts with a verified, single-domain input. The verifier invokes
 // this on a clone with every derived Pass 4 result removed.
 static void searchFromBaseline(ModuleOp m, SearchPolicy policy) {
-  auto [minRing, rounds, price, bits, dual, forceDown, feedback] = policy;
+  const int64_t minRing = policy.minRing, rounds = policy.rounds, bits = policy.switchBits;
+  const double price = policy.price;
+  const bool dual = policy.dual, forceDown = policy.forceDown, feedback = policy.feedback;
   verifyPlan(m);
   verifyPass3(m);
   auto base = field<DictionaryAttr>(m, "snabf.pass3");
