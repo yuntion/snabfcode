@@ -98,7 +98,7 @@ target_include_directories(snabf_native_arithmetic PRIVATE "${native_target_dir}
 target_sources(snabf_native_arithmetic PRIVATE NativeBilinear.cpp NativeParameterSearch.cpp)
 target_link_libraries(snabf_native_arithmetic PUBLIC snabf_native_linear snabf_pass2 snabf_pass3 snabf_affine_interval snabf_exact_scale)
 add_library(snabf_native_product STATIC NativeProduct.cpp ../pass4/FullSlotProduct.cpp)
-target_sources(snabf_native_product PRIVATE NativeParameterRequest.cpp)
+target_sources(snabf_native_product PRIVATE NativeParameterRequest.cpp NativeLinearSiteAttrs.cpp)
 target_link_libraries(snabf_native_product PUBLIC snabf_parameter_space)
 target_link_libraries(snabf_native_product PUBLIC snabf_native_arithmetic snabf_fullslot snabf_planner)
 add_executable(snabf-native-opt NativeProductMain.cpp Passes.cpp)

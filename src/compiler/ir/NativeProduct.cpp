@@ -7,6 +7,8 @@
 #include <set>
 
 namespace snabf::native {
+mlir::ArrayAttr linearSiteAttrs(mlir::MLIRContext *,const NativeLinearProgram &);
+constexpr llvm::StringLiteral siteAttrsName="snabf.lintrans_sites";
 namespace {
 using mlir::ModuleOp;
 using llvm::StringRef;
@@ -27,6 +29,7 @@ void carrier(ModuleOp m, StringRef state) {
   if(m->hasAttr("snabf.n1_parameter_space")) {
     need(!m->hasAttr(n2) && !m->hasAttr("snabf.n1_profile"),"ambiguous native parameter request");
     allowed.insert("snabf.n1_parameter_space");
+    if(state!="source") allowed.insert(siteAttrsName);
   }
   if(m->hasAttr("snabf.n1_profile")) {
     need(!m->hasAttr(n2),"conflicting native ReLU and N2 profiles");
@@ -129,6 +132,7 @@ bool isProduct(ModuleOp m) {
 mlir::LogicalResult planProduct(ModuleOp m, StringRef proposal) {
   return diagnosed(m, [&]{
     carrier(m, "source"); Rebuilt r(m);
+    if(r.options.parameterSpace)m->setAttr(siteAttrsName,linearSiteAttrs(m.getContext(),r.program.source));
     auto p = lowerNativePhysical(r.program, r.solution, r.options, r.budget);
     set(m, plan, llvm::formatv("{0}", llvm::json::Value(llvm::json::Object(p))).str());
     set(m, stage, "planned");
@@ -140,6 +144,8 @@ mlir::LogicalResult checkProduct(ModuleOp m, StringRef security) {
   return diagnosed(m, [&]{
     bool recheck = field(m, stage) == "checked";
     carrier(m, recheck ? "checked" : "planned"); Rebuilt r(m);
+    if(r.options.parameterSpace)need(m->getAttr(siteAttrsName)==linearSiteAttrs(m.getContext(),r.program.source),
+                                    "stale source-derived lintrans attributes");
     auto text = field(m, plan);
     checkNativeSingle(r.program, r.solution, r.options, r.budget, text, r.security(security));
     auto actual = planSeal(text);
@@ -150,6 +156,8 @@ mlir::LogicalResult checkProduct(ModuleOp m, StringRef security) {
 mlir::LogicalResult lowerProduct(ModuleOp m, StringRef security, StringRef output) {
   return diagnosed(m, [&]{
     carrier(m, "checked"); Rebuilt r(m);
+    if(r.options.parameterSpace)need(m->getAttr(siteAttrsName)==linearSiteAttrs(m.getContext(),r.program.source),
+                                    "stale source-derived lintrans attributes");
     auto text = field(m, plan);
     auto model = emitNativeSingleGo(r.program, r.solution, r.options, r.budget, text, r.security(security));
     need(field(m, seal) == planSeal(text), "stale native checked seal");

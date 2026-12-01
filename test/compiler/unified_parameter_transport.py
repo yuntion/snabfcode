@@ -45,7 +45,7 @@ def main():
         wire['space']['attack_model']='QuantumRough'
         denied=json.dumps(wire,sort_keys=True,separators=(',',':')).encode('ascii')
         mod=base/'bad.mlir';mod.write_text(carrier(dict(source=b'module {}',ports=b'{}',stage=b'checked',
-                                      parameter_space=denied,plan=b'{}',seal=b'0')))
+                                      parameter_space=denied,plan=b'{}',seal=b'0')).replace('} {}',', snabf.lintrans_sites = []} {}'))
         for flag in ('--snabf-check-plan=native-security=unread','--snabf-lower-ckks=native-security=unread native-output=bad-go'):
             r=subprocess.run([binary,'--mlir-print-op-on-diagnostic=false',flag,mod,'-o','out.mlir'],cwd=base,capture_output=True)
             check(r.returncode==1 and b'no matching current security estimator for this attack model' in r.stderr,r.stderr[:1600])

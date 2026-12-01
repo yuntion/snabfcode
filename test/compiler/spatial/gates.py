@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -39,6 +40,20 @@ def suite(opt, out, cache):
     pub = out/'published'
     subprocess.run(cli+['--q-count','4','--gadget-alpha','1','--min-slots','32','--security-cache',cache,'--out-dir',pub],check=True)
     ir = (pub/'checked.mlir').read_text()
+    # Mutate the typed MLIR site, not the source string or program JSON.
+    # Also keep every physically irrelevant old payload intact: consumers
+    # must rederive these fields, not merely check the final seal.
+    for key in ('init_bias_bits','row_bits','logical_to_slot'):
+        def perturb(m):
+            return m.group(1)+str(int(m.group(2)) ^ 1)
+        forged,count=re.subn(r'(?<![\w])('+key+r' = array<i64: )(-?\d+)',perturb,ir,count=1)
+        need(count==1,key+': missing typed lintrans attribute')
+        sub=out/('site-'+key);sub.mkdir();raw=sub/'input.mlir';raw.write_text(forged)
+        for entry,flags in [('check',f'--snabf-check-plan=native-security={pub}/security.json'),
+                           ('lower',f'--snabf-lower-ckks=native-security={pub}/security.json native-output={sub}/bad-go')]:
+            path=sub/(entry+'.mlir');status=subprocess.run([opt,'--mlir-print-op-on-diagnostic=false',flags,raw,'-o',path],capture_output=True)
+            need(status.returncode==1 and b'stale source-derived lintrans attributes' in status.stderr
+                 and not path.exists() and not (sub/'bad-go').exists(),key+': wrong '+entry+' refusal')
     def lower_args(d):
         return [opt,'--mlir-print-op-on-diagnostic=false',f'--snabf-lower-ckks=native-security={pub}/security.json native-output={d}/emitted']
     subprocess.run(lower_args(out)+[pub/'checked.mlir','-o',out/'lowered.mlir'],check=True)
