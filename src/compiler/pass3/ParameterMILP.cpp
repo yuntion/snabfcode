@@ -1,4 +1,5 @@
 #include "ParameterMILP.h"
+#include "ir/CryptoParameterSpace.h"
 #include "ConcreteVerifier.h"
 #include "CostProfile.h"
 #include "Highs.h"
@@ -536,13 +537,21 @@ std::optional<Solution> fixed(const Graph &g, const Options &o, int d, int alpha
     s.objective = m.h.getObjectiveValue();
     s.pBits = v[p];
     std::set<int64_t> used;
+    const auto box = o.parameterSpace ? o.parameterSpace->concreteWordInterval() : std::pair<uint64_t,uint64_t>{};
+    auto selectPrime = [&](double bits) {
+      return o.parameterSpace ? nearestAdmissiblePrime(n,bits,used,box.first,box.second) : nearestPrime(n,bits,used);
+    };
     for (auto col : q) {
       s.bits.push_back(v[col]);
-      s.q.push_back(basis ? basis->q.at(s.q.size()) : nearestPrime(n, v[col], used));
+      auto prime = basis ? basis->q.at(s.q.size()) : selectPrime(v[col]);
+      if (!prime) return trace.reject("instantiation", "no_admissible_q");
+      s.q.push_back(prime);
     }
     for (int col : aux) {
       s.auxBits.push_back(v[col]);
-      s.p.push_back(basis ? basis->p.at(s.p.size()) : nearestPrime(n,v[col],used));
+      auto prime = basis ? basis->p.at(s.p.size()) : selectPrime(v[col]);
+      if (!prime) return trace.reject("instantiation", "no_admissible_p");
+      s.p.push_back(prime);
     }
     for (int c : sc)
       s.scales.push_back(v[c]);

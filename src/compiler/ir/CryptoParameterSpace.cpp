@@ -149,6 +149,17 @@ void CryptoParameterSpace::requireRingAlpha(std::uint32_t n, std::uint32_t alpha
     throw std::invalid_argument("alpha outside declared search interval");
 }
 
+std::pair<std::uint64_t,std::uint64_t> CryptoParameterSpace::concreteWordInterval() const {
+  if (!(prime_bits_min>=0 && prime_bits_min<=prime_bits_max && prime_bits_max<64))
+    throw std::invalid_argument("prime interval is not representable by native words");
+  MpReal lo,hi;
+  mpfr_set_d(lo.x,prime_bits_min,MPFR_RNDN);
+  mpfr_set_d(hi.x,prime_bits_max,MPFR_RNDN);
+  mpfr_exp2(lo.x,lo.x,MPFR_RNDU);
+  mpfr_exp2(hi.x,hi.x,MPFR_RNDD);
+  return {mpfr_get_uj(lo.x,MPFR_RNDU),mpfr_get_uj(hi.x,MPFR_RNDD)};
+}
+
 bool CryptoParameterSpace::admitsConcretePrimeWidth(std::uint64_t prime) const {
   if (prime < 2) return false;
   MpReal v, lower, upper;

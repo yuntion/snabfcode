@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <vector>
+#include <utility>
 
 namespace snabf::ir {
 
@@ -49,6 +50,7 @@ struct CryptoParameterSpace {
   void requireRingAlpha(std::uint32_t n, std::uint32_t alpha) const;
   // Outward log2 enclosure of the *integer*, not of its binary64 conversion.
   bool admitsConcretePrimeWidth(std::uint64_t prime) const;
+  std::pair<std::uint64_t,std::uint64_t> concreteWordInterval() const;
   // Necessary at evidence admission, NOT sufficient for a certificate. Only
   // checks compatibility of the declared sampler/attack profile with the
   // pinned runtime and estimator. Actual parameters, concrete attack costs,
