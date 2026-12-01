@@ -1,3 +1,4 @@
+#include "NativeLinearSiteProjection.h"
 #include "NativeProduct.h"
 #include "NativeParameterRequest.h"
 #include "Target/Lattigo/NativeSingleGo.h"
@@ -39,7 +40,7 @@ void carrier(ModuleOp m, StringRef state) {
   if (m->hasAttr(n2)) allowed.insert(n2);
   if (state != "source") allowed.insert(plan);
   if (state == "checked") allowed.insert(seal);
-  need(m.getBody()->empty() && field(m, stage) == state, "wrong native product body/stage");
+  need((m.getBody()->empty() || (state!="source" && m->hasAttr("snabf.n1_parameter_space"))) && field(m, stage) == state, "wrong native product body/stage");
   for (auto a : m->getAttrs()) need(allowed.erase(a.getName().getValue()) == 1, "unexpected native product attribute");
   need(allowed.empty(), "incomplete native product carrier");
 }
@@ -133,6 +134,7 @@ mlir::LogicalResult planProduct(ModuleOp m, StringRef proposal) {
   return diagnosed(m, [&]{
     carrier(m, "source"); Rebuilt r(m);
     if(r.options.parameterSpace)m->setAttr(siteAttrsName,linearSiteAttrs(m.getContext(),r.program.source));
+    if(r.options.parameterSpace) writeLinearSiteProjection(m,field(m,source),r.program,r.solution,linearSiteAttrs(m.getContext(),r.program.source));
     auto p = lowerNativePhysical(r.program, r.solution, r.options, r.budget);
     set(m, plan, llvm::formatv("{0}", llvm::json::Value(llvm::json::Object(p))).str());
     set(m, stage, "planned");
@@ -146,6 +148,7 @@ mlir::LogicalResult checkProduct(ModuleOp m, StringRef security) {
     carrier(m, recheck ? "checked" : "planned"); Rebuilt r(m);
     if(r.options.parameterSpace)need(m->getAttr(siteAttrsName)==linearSiteAttrs(m.getContext(),r.program.source),
                                     "stale source-derived lintrans attributes");
+    if(r.options.parameterSpace) checkLinearSiteProjection(m,field(m,source),r.program,r.solution,linearSiteAttrs(m.getContext(),r.program.source));
     auto text = field(m, plan);
     checkNativeSingle(r.program, r.solution, r.options, r.budget, text, r.security(security));
     auto actual = planSeal(text);
@@ -158,6 +161,7 @@ mlir::LogicalResult lowerProduct(ModuleOp m, StringRef security, StringRef outpu
     carrier(m, "checked"); Rebuilt r(m);
     if(r.options.parameterSpace)need(m->getAttr(siteAttrsName)==linearSiteAttrs(m.getContext(),r.program.source),
                                     "stale source-derived lintrans attributes");
+    if(r.options.parameterSpace) checkLinearSiteProjection(m,field(m,source),r.program,r.solution,linearSiteAttrs(m.getContext(),r.program.source));
     auto text = field(m, plan);
     auto model = emitNativeSingleGo(r.program, r.solution, r.options, r.budget, text, r.security(security));
     need(field(m, seal) == planSeal(text), "stale native checked seal");

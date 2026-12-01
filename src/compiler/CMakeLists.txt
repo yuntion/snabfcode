@@ -65,7 +65,7 @@ if(BUILD_TESTING)
   add_executable(CryptoParameterSpaceTest ../../test/compiler/CryptoParameterSpaceTest.cpp)
   target_link_libraries(CryptoParameterSpaceTest PRIVATE snabf_parameter_space)
   add_test(NAME CryptoParameterSpaceTest COMMAND CryptoParameterSpaceTest)
-  if(TARGET snabf_ir)
+  if(TARGET snabf-opt)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     foreach(probe native_package native_evidence)
       add_test(NAME N1_${probe} COMMAND "${Python3_EXECUTABLE}" -B
