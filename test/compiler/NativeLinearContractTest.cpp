@@ -89,6 +89,10 @@ void contracts() {
   const auto dense=fixture(Form::Matvec,id,id,signedRows,zero),rect=fixture(Form::Rectangle,id,id,signedRows,zero);
   auto a=derive(dense),b=derive(rect);replay(a,signedRows,id,id,zero);replay(b,signedRows,id,id,zero);
   check(a.matvecs[0].operatorSHA256()==b.matvecs[0].operatorSHA256(),"equivalent operators disagree");
+  auto filled=dense; const auto begin=filled.find("%b = "),end=filled.find('\n',begin);
+  filled.replace(begin,end-begin,"%c = arith.constant 0.0 : f64\n%e = tensor.empty() : tensor<8xf64>\n%b = linalg.fill ins(%c : f64) outs(%e : tensor<8xf64>) -> tensor<8xf64>");
+  auto sameZero=derive(filled);replay(sameZero,signedRows,id,id,zero);
+  check(sameZero.matvecs[0].outsKind!=a.matvecs[0].outsKind && sameZero.matvecs[0].operatorSHA256()==a.matvecs[0].operatorSHA256(),"zero fill was not an equivalent accumulator");
   check(a.matvecs[0].weightSHA256!=b.matvecs[0].weightSHA256,"operator and source identity conflated");
   V in{11,2,8,0,13},out{7,14,3},bias(16);bias[7]=3;bias[14]=-4;bias[3]=1;
   const M m{{2,-1,0,3,1},{-1,0,2,-3,0},{0,1,-1,0,2}};
@@ -148,6 +152,11 @@ void graphContracts() {
     if (a.linearEntry>=0) { ++tagged;check(s.linearEntry<0 && s.entryGain==0 && dense.graph.edges[i].linearEntry==a.linearEntry,"view mutated source"); }
   }
   check(tagged>0 && vd->edges[vd->sink].entryGain==5,"signed coefficients cancelled without proof");
+  for (const auto &opts : {scalar,co}) {
+    auto consumer=dense;consumer.graph=opts.coSlotMagnitude ? *vd : *vs;
+    auto solution=searchNativeParameters(consumer,opts);
+    check(!solution.bits.empty() && !solution.errors.empty(),"optimizer did not consume verified view");
+  }
   V in{11,2,8,0,13},out{7,14,3},bias(16);bias[7]=3;bias[14]=-4;bias[3]=1;
   M m{{2,-1,0,3,1},{-1,0,2,-3,0},{0,1,-1,0,2}};
   auto p=arithmetic(fixture(Form::Rectangle,in,out,m,bias));
@@ -166,6 +175,14 @@ void graphContracts() {
   }
   auto chain=arithmetic(fixture(Form::Rectangle,id,id,rows,z,true));
   check(mlir::succeeded(linearPass3NoiseView(chain,co)),"two-site graph view");
+  auto forkSource=fixture(Form::Rectangle,id,id,rows,z,true);
+  const auto operand=forkSource.find("(%y, %b)");check(operand!=std::string::npos,"fork fixture");forkSource[operand+2]='x';
+  forkSource.replace(forkSource.find("return %z"),9,"%sum = arith.addf %y, %z : tensor<8xf64>\nreturn %sum");
+  auto fork=arithmetic(forkSource);
+  check(fork.source.matvecs[0].inputID==fork.source.matvecs[1].inputID && mlir::succeeded(linearPass3NoiseView(fork,co)),"shared-entry sites conflated");
+  auto second=std::find_if(fork.graph.edges.begin(),fork.graph.edges.end(),[](const auto &e){return e.routeSite==1;});
+  check(second!=fork.graph.edges.end(),"missing second route");second->routeSite=0;
+  check(mlir::failed(linearPass3NoiseView(fork,co)),"rotation rebound to sibling site");
   auto zero=arithmetic(fixture(Form::Rectangle,in,out,M(3,V(5)),bias));
   check(mlir::succeeded(linearPass3NoiseView(zero,co)),"zero map graph view");
 }
