@@ -1,9 +1,12 @@
 #include "GeneralLinalgImport.h"
 #include "NativeArithmetic.h"
 #include "NativeLinearRouteNoise.h"
+#include "NativeCoSlotEntry.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <numeric>
 #include <sstream>
@@ -155,6 +158,8 @@ void graphContracts() {
   p.publicOperands.at(p.graph.sink)[7]+=1;check(both(),"forged graph outs accepted");p.publicOperands.at(p.graph.sink)[7]-=1;
   int root=output.inputs.front();auto &gain=p.graph.edges[root].entryGain;const double saved=gain;
   gain=0;check(both(),"forged graph gain accepted");gain=saved;
+  auto &scalarGain=p.graph.edges[root].gains.at(0);const auto oldScalarGain=scalarGain;
+  scalarGain=0;check(both(),"scalar input gain weakened");scalarGain=oldScalarGain;
   for (size_t i=0;i<p.graph.edges.size();++i) if (p.graph.edges[i].op==O::Mask) {
     auto &v=p.publicOperands.at(int(i));auto it=std::find_if(v.begin(),v.end(),[](double x){return x!=0;});
     if (it!=v.end()) {*it=-*it;check(both(),"forged mask sign accepted");*it=-*it;break;}
@@ -164,9 +169,29 @@ void graphContracts() {
   auto zero=arithmetic(fixture(Form::Rectangle,in,out,M(3,V(5)),bias));
   check(mlir::succeeded(linearPass3NoiseView(zero,co)),"zero map graph view");
 }
+void foldingAndFresh() {
+  namespace fs=std::filesystem;
+  const auto dir=fs::path(__FILE__).parent_path()/"spatial";
+  auto read=[&](const char *name) {std::ifstream in(dir/name);check(bool(in),"missing spatial fixture");return std::string(std::istreambuf_iterator<char>(in),{});};
+  auto source=read("conv_pool.mlir"),ports=read("ports.json");NativeArithmeticProgram p;
+  ArithmeticOptions o;o.domain={15,8192};std::string why;llvm::raw_string_ostream os(why);
+  if (mlir::failed(deriveNativeArithmetic(source,"conv_pool.mlir",ports,o,p,os))) throw std::runtime_error("folding: "+why);
+  snabf::pass3::Options flags;flags.coSlotMagnitude=true;
+  check(mlir::succeeded(linearPass3NoiseView(p,flags)),"folded spatial graph replay");
+  check(p.source.matvecs.size()==2 && p.source.matvecs[1].weightRoundingL1>0,"average rounding lost");
+  const auto &bias=p.source.matvecs[0].initialAccumulator;
+  check(std::any_of(bias.begin(),bias.end(),[](double b){return b!=0;}),"folded spatial accumulator lost");
+  p.source.matvecs[1].weightRoundingL1=0;
+  check(mlir::failed(linearPass3NoiseView(p,flags)),"forged average rounding accepted");
+  entry::Split original; original.lanes={1,2}; original.fresh=3;
+  auto switched=entry::rotate(original,1,5);check(switched.fresh>=8,"switch fresh noise lost");
+  auto down=entry::rescale(switched,1,7);check(down.fresh>=15,"rounding fresh noise lost");
+  auto mask=entry::mask(down,{1,-1},1,1,2);check(mask.fresh>=down.fresh,"mask erased fresh noise");
+  auto joined=entry::join(mask,mask,1,1,2);check(joined.fresh>=2*mask.fresh+2,"join cancelled fresh noise");
+}
 }
 
 int main() {
-  try { contracts(); graphContracts(); std::cout << "PASS native linear operator contracts and Pass 3 graph views\n"; return 0; }
+  try { contracts(); graphContracts(); foldingAndFresh(); std::cout << "PASS native linear operator contracts and Pass 3 graph views\n"; return 0; }
   catch (const std::exception &e) { std::cerr << e.what() << '\n'; return 1; }
 }

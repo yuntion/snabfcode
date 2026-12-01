@@ -13,6 +13,10 @@ double unpack(uint64_t word, unsigned bits) {
   return bits == 64 ? std::bit_cast<double>(word) : double(std::bit_cast<float>(uint32_t(word)));
 }
 bool same(double a, double b) { return std::bit_cast<uint64_t>(a) == std::bit_cast<uint64_t>(b); }
+void lowerGain(const pass3::Edge &e, double minimum) {
+  check(e.gains.size()==e.inputs.size());
+  for (double g:e.gains) check(std::isfinite(g) && g>=minimum);
+}
 
 struct Replay {
   const NativeLinearProgram &source;
@@ -32,11 +36,11 @@ void replaySite(const NativeArithmeticProgram &p, Replay &copy, size_t site, std
   const bool hasBias=std::any_of(m.initialAccumulator.begin(),m.initialAccumulator.end(),[](double b){return b!=0;});
   int rescaled=output;
   if (hasBias) {
-    check(edges[output].op==Op::AddPlain); rescaled=parent(output);
+    check(edges[output].op==Op::AddPlain); rescaled=parent(output);lowerGain(edges[output],1);
     const auto &v=p.publicOperands.at(output);check(v.size()==w);
     for (unsigned j=0;j<w;++j) check(same(v[j],m.initialAccumulator[j]));
   }
-  check(edges.at(rescaled).op==Op::Rescale);
+  check(edges.at(rescaled).op==Op::Rescale);lowerGain(edges[rescaled],1);
   std::set<int> region{rescaled};
   std::map<int,unsigned> masks;
   std::vector<std::pair<int,unsigned>> pending{{parent(rescaled),0}};
@@ -47,10 +51,11 @@ void replaySite(const NativeArithmeticProgram &p, Replay &copy, size_t site, std
     switch (e.op) {
     case Op::Mask: masks.emplace(i,giant); break;
     case Op::Giant:
+      lowerGain(e,1);
       check(e.routeSite>=0 && size_t(e.routeSite)==site && e.shift>=0 && unsigned(e.shift)<group);
       pending.emplace_back(parent(i),(giant+e.shift)%group);break;
     case Op::Add:
-      check(!e.inputs.empty());
+      check(!e.inputs.empty());lowerGain(e,1);
       for (int a:e.inputs) {check(a>origin && a<i);pending.emplace_back(a,giant);}
       break;
     default: check(false);
@@ -70,11 +75,17 @@ void replaySite(const NativeArithmeticProgram &p, Replay &copy, size_t site, std
       const auto &rotation=edges.at(from);
       check(rotation.op==Op::Baby && parent(from)==origin && rotation.routeSite>=0 &&
             size_t(rotation.routeSite)==site && rotation.shift>=0 && unsigned(rotation.shift)==baby);
+      lowerGain(rotation,1);
       region.insert(from); // One rotated value can feed multiple masks.
     } else check(from==origin);
     const auto &v=p.publicOperands.at(i);
     check(v.size()==w || v.size()==slots);
-    for (size_t j=0;j<v.size();++j) check(same(v[j],unpack(words[j],m.elementBits)));
+    double maskNorm=0;
+    for (size_t j=0;j<v.size();++j) {
+      check(same(v[j],unpack(words[j],m.elementBits)));
+      maskNorm=std::max(maskNorm,std::abs(v[j]));
+    }
+    lowerGain(edges[i],maskNorm);
     ++term;
   }
   const int first=*region.begin();check(region.size()==size_t(rescaled-first+1));
