@@ -198,6 +198,15 @@ void evidenceProfile() {
 int main() {
   try {
     searchSpace(); precision(); proxies(); evidenceProfile();
+    auto widths=space(); constexpr std::uint64_t center=std::uint64_t{1}<<55;
+    widths.prime_bits_min=55; widths.prime_bits_max=56;
+    if (static_cast<double>(center-1)!=static_cast<double>(center+1) ||
+        widths.admitsConcretePrimeWidth(center-1) || !widths.admitsConcretePrimeWidth(center+1))
+      throw std::runtime_error("integer lower width lost at binary64 collision");
+    widths.prime_bits_min=54; widths.prime_bits_max=55;
+    if (!widths.admitsConcretePrimeWidth(center-1) || widths.admitsConcretePrimeWidth(center+1) ||
+        !widths.admitsConcretePrimeWidth(center) || widths.admitsConcretePrimeWidth(0))
+      throw std::runtime_error("integer upper width lost at binary64 collision");
     for (unsigned n : {4U, 8U})
       for (unsigned r = 1; r < 2 * n; r += 2)
         for (bool im : {false, true})

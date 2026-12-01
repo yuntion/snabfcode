@@ -47,6 +47,8 @@ struct CryptoParameterSpace {
   double precisionTolerance() const;
   // Checks the full descriptor and membership in its declared search space.
   void requireRingAlpha(std::uint32_t n, std::uint32_t alpha) const;
+  // Outward log2 enclosure of the *integer*, not of its binary64 conversion.
+  bool admitsConcretePrimeWidth(std::uint64_t prime) const;
   // Necessary at evidence admission, NOT sufficient for a certificate. Only
   // checks compatibility of the declared sampler/attack profile with the
   // pinned runtime and estimator. Actual parameters, concrete attack costs,

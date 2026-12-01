@@ -149,6 +149,18 @@ void CryptoParameterSpace::requireRingAlpha(std::uint32_t n, std::uint32_t alpha
     throw std::invalid_argument("alpha outside declared search interval");
 }
 
+bool CryptoParameterSpace::admitsConcretePrimeWidth(std::uint64_t prime) const {
+  if (prime < 2) return false;
+  MpReal v, lower, upper;
+  // Set high and low 32-bit limbs exactly even on LLP64.
+  mpfr_set_ui(v.x, prime >> 32, MPFR_RNDN);
+  mpfr_mul_2ui(v.x, v.x, 32, MPFR_RNDN);
+  mpfr_add_ui(v.x, v.x, static_cast<std::uint32_t>(prime), MPFR_RNDN);
+  mpfr_log2(lower.x, v.x, MPFR_RNDD);
+  mpfr_log2(upper.x, v.x, MPFR_RNDU);
+  return mpfr_cmp_d(lower.x, prime_bits_min) >= 0 && mpfr_cmp_d(upper.x, prime_bits_max) <= 0;
+}
+
 void CryptoParameterSpace::requireCurrentEvidenceProfile() const {
   validate();
   // Native security_cache.py: ND.Uniform(-1,1), ND.DiscreteGaussian(3.2),

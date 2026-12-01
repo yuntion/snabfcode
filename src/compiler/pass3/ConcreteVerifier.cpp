@@ -1,4 +1,5 @@
 #include "ConcreteVerifier.h"
+#include "ir/CryptoParameterSpace.h"
 #include "PrimeInstantiator.h"
 #include <boost/multiprecision/cpp_int.hpp>
 #include <algorithm>
@@ -127,6 +128,21 @@ Violation replay(const Graph &g, const Options &o, Solution &s) {
       if (q < 3 || q >= (1LL << 60) || q % (2LL * g.n) != 1 ||
           !seen.insert(q).second || !prime(q))
         return {"invalid concrete NTT basis"};
+  if (o.parameterSpace) {
+    const auto &space = *o.parameterSpace;
+    space.requireRingAlpha(g.n, static_cast<uint32_t>(s.p.size()));
+    if (o.tolerance > space.precisionTolerance() || o.maxK < 0 ||
+        static_cast<unsigned>(o.maxK) > space.max_gadget_trunc_k)
+      return {"concrete options exceed requested space"};
+    boost::multiprecision::cpp_int qp=1;
+    for (const auto *basis : {&s.q,&s.p}) for (auto prime : *basis) {
+      if (!space.admitsConcretePrimeWidth(prime)) return {"integer prime outside requested widths"};
+      qp *= prime;
+    }
+    // QP is odd, so it cannot equal any positive power-of-two envelope.
+    if (std::floor(o.securityCap)!=o.securityCap || boost::multiprecision::msb(qp)>=o.securityCap)
+      return {"integer QP exceeds measured envelope"};
+  }
   if (total > o.securityCap)
     return {"QP exceeds security envelope", -2, double(total - o.securityCap)};
   if (o.heirScaleAnchor) {
