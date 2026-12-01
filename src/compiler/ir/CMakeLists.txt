@@ -48,6 +48,8 @@ if(BUILD_TESTING)
   add_test(NAME ExactScaleReplayTest COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/../../../test/compiler/test_exact_scale.py" "$<TARGET_FILE:ExactScaleTrackerTest>")
   set(n0tests "${CMAKE_CURRENT_SOURCE_DIR}/../../../test/compiler/rfc004")
+  add_test(NAME NativeLintransExactZero COMMAND "${Python3_EXECUTABLE}" -B
+    "${n0tests}/zero_support.py" "$<TARGET_FILE:snabf-opt>")
   foreach(probe contracts fold encoding layout package)
     add_test(NAME RFC004_${probe} COMMAND "${Python3_EXECUTABLE}" -B
       "${n0tests}/run.py" "${probe}" "$<TARGET_FILE:snabf-opt>")

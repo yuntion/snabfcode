@@ -1,6 +1,8 @@
 #include "IR.h"
 #include "NativeContracts.h"
 #include "pass4/LayoutContract.h"
+#include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/IR/BuiltinAttributes.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include <cmath>
 #include <set>
@@ -117,6 +119,20 @@ LogicalResult StepOp::verify() {
     return emitOpError("unaligned ciphertext levels");
   return ordinary(*this);
 }
+// Implicit sparse entries are zero by definition. Check the stored words,
+// not the dense shape, and never trust a claimed bound/digest as a proof.
+static bool isExactZeroTable(Value table) {
+  auto c = table.getDefiningOp<arith::ConstantOp>();
+  if (!c || c.getValue().getType() != table.getType()) return false;
+  auto words = dyn_cast<DenseElementsAttr>(c.getValue());
+  if (auto sparse = dyn_cast<SparseElementsAttr>(c.getValue()))
+    words = sparse.getValues();
+  if (!words || !isa<FloatType>(words.getElementType())) return false;
+  if (words.getNumElements() == 0) return true;
+  if (words.isSplat()) return words.getSplatValue<APFloat>().isZero();
+  return llvm::all_of(words.getValues<APFloat>(), [](const APFloat &v) { return v.isZero(); });
+}
+
 LogicalResult LintransOp::verify() {
   if (getOutsInit() || getInLayoutAttr() || getOutLayoutAttr()) {
     if (failed(verifyNativeLintrans(*this))) return failure();
@@ -127,7 +143,16 @@ LogicalResult LintransOp::verify() {
   for (auto d : getDiagonals())
     if (d < 0 || d >= int64_t(p.getSlots()) || !seen.insert(d).second)
       return emitOpError("non-canonical or duplicate packed diagonal");
-  return success(!seen.empty());
+  if (auto mark = (*this)->getAttr("snabf.exact_zero_support")) {
+    if (!isa<UnitAttr>(mark) || !seen.empty() || !getInLayoutAttr() ||
+        !getOutLayoutAttr() || !getOutsInit() || !isExactZeroTable(getTable()))
+      return emitOpError("exact_zero_support requires an empty support, both layouts, original outs, and a proven zero constant table");
+    return success();
+  }
+  // Old carriers without an explicit native zero contract keep the same
+  // acceptance set. An absent list must not silently mean a zero function.
+  if (seen.empty()) return emitOpError("empty diagonal support without a native exact-zero witness");
+  return success();
 }
 LogicalResult PolyEvalOp::verify() {
   if (auto activation = (*this)->getAttrOfType<StringAttr>("activation")) {
