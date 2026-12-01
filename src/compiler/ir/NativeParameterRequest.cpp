@@ -69,8 +69,8 @@ NativeParameterRequest parseNativeParameterRequest(StringRef bytes) {
     // capability bound, not a list of rings or graph-specific search policy.
     need(n>=16 && n<=1u<<20,"ring unsupported by the pinned backend");
     need(qs<=64 && cfg->prime_bits_max<=60,"unsupported native concrete basis");
-    const double limit=(double(qs)+std::min(cfg->alpha_max,2u))*cfg->prime_bits_max;
-    need(c && c<=INT_MAX && c<=std::ceil(limit),"invalid envelope width");r.cap.emplace(n,int(c));}
+    const unsigned maxGrid=16*std::max(n/512u,1u);
+    need(c && c<=maxGrid,"invalid measured envelope width");r.cap.emplace(n,int(c));}
   return r;
 }
 

@@ -1,5 +1,6 @@
 #include "GeneralLinalgImport.h"
 #include "NativeArithmetic.h"
+#include "NativePhysical.h"
 #include "NativeLinearRouteNoise.h"
 #include "NativeCoSlotEntry.h"
 #include <algorithm>
@@ -153,10 +154,18 @@ void graphContracts() {
   }
   check(tagged>0 && vd->edges[vd->sink].entryGain==5,"signed coefficients cancelled without proof");
   for (const auto &opts : {scalar,co}) {
-    auto consumer=dense;consumer.graph=opts.coSlotMagnitude ? *vd : *vs;
-    auto solution=searchNativeParameters(consumer,opts);
+    auto solution=searchNativeParameters(dense,opts);
     check(!solution.bits.empty() && !solution.errors.empty(),"optimizer did not consume verified view");
+    snabf::pass3::Solution verified;
+    (void)lowerNativePhysical(dense,solution,opts,snabf::ExactRational(1)/(mpz_class(1)<<40),nullptr,&verified);
+    check(solution.q==verified.q && solution.p==verified.p && solution.errors==verified.errors,"consumer replay differs from solver");
   }
+  // A previously projected scalar view is not a substitute for source evidence.
+  auto stripped=dense;stripped.graph=*vs;
+  bool rejected=false;
+  try { (void)searchNativeParameters(stripped,scalar); }
+  catch (const std::invalid_argument &e) {rejected=std::string(e.what())=="invalid source-derived linear route evidence";}
+  check(rejected,"stripped route evidence was accepted");
   V in{11,2,8,0,13},out{7,14,3},bias(16);bias[7]=3;bias[14]=-4;bias[3]=1;
   M m{{2,-1,0,3,1},{-1,0,2,-3,0},{0,1,-1,0,2}};
   auto p=arithmetic(fixture(Form::Rectangle,in,out,m,bias));

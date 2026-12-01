@@ -1,4 +1,5 @@
 #include "NativePhysical.h"
+#include "NativeLinearRouteNoise.h"
 #include "pass3/ParameterMILP.h"
 #include <optional>
 #include <set>
@@ -7,7 +8,9 @@
 namespace snabf::native {
 pass3::Solution searchNativeParameters(const NativeArithmeticProgram &p,
                                        const pass3::Options &requested) {
-  pass3::validate(p.graph, requested);
+  auto model = linearPass3NoiseView(p, requested);
+  if (mlir::failed(model)) throw std::invalid_argument("invalid source-derived linear route evidence");
+  pass3::validate(*model, requested);
   auto supported = requested;
   // The native materializer implements untruncated keys. Intersect this
   // capability with maxK for proposals; replay sees the original request.
@@ -19,7 +22,7 @@ pass3::Solution searchNativeParameters(const NativeArithmeticProgram &p,
   auto propose = [&](const pass3::Options &trial) -> std::optional<pass3::Solution> {
     pass3::Solution candidate;
     try {
-      candidate = pass3::optimize(p.graph, trial);
+      candidate = pass3::optimize(*model, trial);
     } catch (const std::exception &error) {
       if (llvm::StringRef(error.what()) != "Pass 3 infeasible under requested scale, precision and QP bounds")
         throw;

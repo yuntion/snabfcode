@@ -78,3 +78,14 @@ budgets do not discharge these four obligations. Both graphs issue zero
 certificates. Accept the production refusal only at rc=1 with the expected
 denial, independently replayed missing terms, no valid event allocation and
 no certified sink margin.
+
+### Wave 2 candidate: native single-ring parameter search
+
+Search policy belongs to `CryptoParameterSpace`, not a source name or a
+particular layout. An admitted linear site's diagonal words, public outs and
+input/output layouts must be recoverable from the source. Both the optimizer
+and physical lowering verify the routed masks and inherited gains before
+consuming a scalar or co-slot view; a failed check has no unverified fallback.
+A measured security search envelope is not evidence for the chosen Q or QP.
+See [the supported domain](native-parameter-search.md). This decision does
+not change legacy sealed input, authorize a release, or issue a certificate.

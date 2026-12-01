@@ -14,10 +14,14 @@ shared-input and internal perturbations together. This does not enable legacy
 ReLU or issue a probabilistic precision certificate. Historical plans and
 frozen helper bytes remain unchanged.
 
-The optional native N2 profile takes the original source and input spec. Use
-`--frontend native-linalg`, `--mode keep-source` and explicit `--gadget-alpha`
-`1` or `2`; `--scale-mode narrow` or `wide` selects the non-base search
-range. This profile keeps `k=0` and is separate from affine ReLU. The
+For ordinary native single-ring compilation, `--frontend native-linalg`
+accepts a single `--crypto-parameter-space <json>` with the original source
+and input spec. Linear sites carry source-derived diagonals, layouts and
+accumulators into a common Pass 3 optimizer. The driver has no separate
+parameter search for spatial vs. deep circuits. See the
+[parameter-space guide](doc/native-parameter-search.md) for the request
+format, currently executable domain and failure semantics. Existing native
+scalar flags are translated to the same request for this path. The
 [full-slot Pass 4 gate](test/compiler/a2b_public.py) covers the bounded
 neighbor/SiLU/diagonal graph at widths 8192 and 4097 (zero-padded). Its
 adaptive comparison concerns key material, not latency. Neither path issues

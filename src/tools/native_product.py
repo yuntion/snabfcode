@@ -69,8 +69,9 @@ def parameter_request(a, oracle):
     w={**s,**{k:word(s[k]) for k in float_keys},'secret_dist':{**sd,'gaussian_sigma':word(sd['gaussian_sigma'])}}
     check(0<s['prime_bits_min']<=s['prime_bits_max']<=60 and min(s['security_target_bits'],s['target_precision_bits'],s['failure_budget_bits'])>0,'invalid positive budgets')
     check(0<a.q_count<=64 and 0<uint(a.min_slots) and not a.min_slots&(a.min_slots-1),'invalid Q depth/slot packing')
-    limit=math.ceil((a.q_count+min(s['alpha_max'],2))*s['prime_bits_max'])
-    envs={str(n):search_envelope(n,s['security_target_bits'],oracle,max_bits=limit) for n in rings}
+    # The search-envelope evidence is a property of (N, law, attack model),
+    # not of the program's Q count or prime-width interval.
+    envs={str(n):search_envelope(n,s['security_target_bits'],oracle) for n in rings}
     obj=dict(schema='snabf.native-parameters.v1',space=w,slots=a.min_slots,q_count=a.q_count,
              aux_margin_bits=uint(a.aux_prime_margin_bits),scale_mode=a.scale_mode or 'narrow',caps={n:v['cap_bits'] for n,v in envs.items()})
     return json.dumps(obj,sort_keys=True,separators=(',',':'),allow_nan=False).encode('ascii'),envs

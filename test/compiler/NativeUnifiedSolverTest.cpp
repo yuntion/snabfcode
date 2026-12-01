@@ -1,4 +1,5 @@
 #include "ir/NativePhysical.h"
+#include "ir/NativeLinearRouteNoise.h"
 #include "pass3/ConcreteVerifier.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/raw_ostream.h"
@@ -118,14 +119,19 @@ int main(int argc, char **argv) try {
   // fail: there is no payload with which to materialize the certified mask.
   auto &broken = ordinary;
   check(!broken.program.publicOperands.empty(), "fixture has no materialized mask");
+  auto scalarModel=linearPass3NoiseView(broken.program,one);
+  check(mlir::succeeded(scalarModel), "could not construct scalar control");
   broken.program.publicOperands.clear();
   auto scalar = broken.solution;
-  check(pass3::replay(broken.program.graph, one, scalar).reason.empty(), "control scalar replay failed");
+  check(pass3::replay(*scalarModel, one, scalar).reason.empty(), "control scalar replay failed");
   rejected = false;
   try { (void)searchNativeParameters(broken.program, one); }
-  catch (const std::out_of_range &) { rejected = true; }
-  catch (const NativeParameterSearchExhausted &) { rejected = true; }
+  catch (const std::invalid_argument &e) { rejected = llvm::StringRef(e.what())=="invalid source-derived linear route evidence"; }
   check(rejected, "an abstract replay alone admitted missing physical payloads");
+  rejected = false;
+  try { (void)lowerNativePhysical(broken.program,broken.solution,one,budget); }
+  catch (const std::invalid_argument &e) { rejected = llvm::StringRef(e.what())=="invalid source-derived linear route evidence"; }
+  check(rejected, "lowering admitted the same missing payload");
   return 0;
 } catch (const std::exception &e) {
   std::cerr << e.what() << '\n';

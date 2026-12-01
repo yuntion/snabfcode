@@ -43,7 +43,6 @@ struct Builder {
   size_t site=0;
   const std::vector<size_t> *choices=nullptr;
   std::vector<size_t> counts;
-  bool tagEntry=false;
   int edge(std::string id, O op, int level, std::vector<int> args, Rows gains, double magnitude) {
     need(level>=0 && level<p.graph.levels, "insufficient active Q levels");
     need(std::isfinite(magnitude) && magnitude>=0,"invalid message enclosure");
@@ -274,11 +273,8 @@ struct Builder {
       "[SNABF_NATIVE_RELU_PROFILE] explicit profile needs an original ReLU witness");
     auto out=data.at(ins.getArray("outputs")->front().getAsObject()->getString("value")->str());
     p.graph.sink=out.e; p.graph.approximation=out.approximation;
-    // An optional entrance certificate must not enter the scalar graph. The
-    // original scalar magnitudes and gains remain in force on every edge.
-    if(!tagEntry) for(auto &edge:p.graph.edges) {
-      edge.linearEntry=-1; edge.entryGain=0;
-    }
+    // Keep the source-bound evidence immutable. The consumer validates it
+    // before constructing either a scalar or a co-slot Pass 3 view.
   }
 };
 } // namespace
@@ -314,7 +310,6 @@ mlir::LogicalResult specializeNativeArithmetic(llvm::StringRef bytes,llvm::Strin
     for(size_t n=0;n<limit;++n) {
       NativeArithmeticProgram p; p.source=std::move(source);
       Builder b{p,config}; b.choices=&choices;
-      b.tagEntry=options.coSlotMagnitude;
       ++tried;
       try {
         b.build();

@@ -4,6 +4,7 @@
 #include "NativeSpatialImport.h"
 #include "NativeReluReplay.h"
 #include "pass3/ConcreteVerifier.h"
+#include "NativeLinearRouteNoise.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/SHA256.h"
 #include <array>
@@ -79,7 +80,9 @@ R nativeBlockSwitchError(const ScaleDomain &d,int level) {
 
 Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solution &input,const pass3::Options &requested,const R &budget,Object *audit,pass3::Solution *verified) {
   const auto &opt=requested;
-  const auto &g=p.graph; auto s=input;
+  auto model=linearPass3NoiseView(p,opt);
+  need(mlir::succeeded(model),"invalid source-derived linear route evidence");
+  const auto &g=*model; auto s=input;
   auto replay=pass3::replay(g,opt,s);
   const bool relu=!p.reluSpans.empty();
   const bool reportSearch = opt.blockSearch() || opt.coSlotMagnitude;
