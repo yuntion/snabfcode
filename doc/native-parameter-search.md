@@ -17,7 +17,7 @@ An example `space.json` (values are request coordinates, not hard-coded requirem
   "candidate_rings": [16384, 32768],
   "alpha_min": 1, "alpha_max": 2,
   "prime_bits_min": 24, "prime_bits_max": 59,
-  "max_gadget_trunc_k": 0,
+  "max_gadget_trunc_k": 8,
   "secret_dist": {"kind": "UniformTernary", "hamming_weight": 0, "gaussian_sigma": 0},
   "fresh_error_sigma": 3.2,
   "target_precision_bits": 12, "failure_budget_bits": 40,
@@ -26,6 +26,8 @@ An example `space.json` (values are request coordinates, not hard-coded requirem
 ```
 
 The driver binds the request to the plan, including the exact binary64 bit patterns. A measured envelope for each candidate ring limits search; the emitted integer Q and QP must each pass a separate security check. `failure_budget_bits` is a requested parameter, not a claim that the compiled program has a failure certificate.
+
+The truncation coordinate is an upper bound. This backend intersects `[0, max_gadget_trunc_k]` with its executable set `{0}`. If the bound is larger than zero, the search receipt records the requested upper bound and the effective `max_k=0`. Nonzero realized truncations remain unsupported.
 
 For each imported linear site the compiler binds the source SSA identity, exact diagonal coefficient words, physical rotations, source/public initial accumulator and its projected output values, and the two slot layouts. The public planned/checked carrier exposes the site evidence; `program.json` binds each operator digest. The checker and lowering independently reconstruct the source-derived evidence before accepting either representation. Failing a binding is an error, not a reason to try another solver.
 

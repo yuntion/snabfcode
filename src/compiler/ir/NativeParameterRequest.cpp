@@ -77,7 +77,6 @@ NativeParameterRequest parseNativeParameterRequest(StringRef bytes) {
 void specializeParameterRequest(const NativeParameterRequest &r,StringRef bytes,StringRef ports,
                                 pass3::Options &chosen,NativeArithmeticProgram &out,pass3::Solution &solution,size_t &attempts) {
   const auto &s=*r.space;
-  need(!s.max_gadget_trunc_k,"SNABF_UNSUPPORTED_NATIVE_TRUNCATION");
   // The current emitted Go uses exact binary64 input words and these concrete
   // prime/gadget kernels. A model outside their supported domain cannot emit.
   constexpr int mantissa=std::numeric_limits<double>::digits;
@@ -90,7 +89,9 @@ void specializeParameterRequest(const NativeParameterRequest &r,StringRef bytes,
       s.requireRingAlpha(n,alpha);
       pass3::Options o;
       o.parameterSpace=r.space;o.parameterRequest=r.wire;
-      o.alpha=int(alpha);o.maxK=int(s.max_gadget_trunc_k);o.heterogeneous=r.wide;o.coSlotMagnitude=true;
+      // A maximum is not a requirement to truncate. Intersect [0, request]
+      // with the current backend's {0}; retain the unsigned request verbatim.
+      o.alpha=int(alpha);o.maxK=0;o.heterogeneous=r.wide;o.coSlotMagnitude=true;
       o.minBase=s.prime_bits_min;o.primeWidthMin=s.prime_bits_min;o.primeWidthMax=s.prime_bits_max;
       o.minScale=int(std::ceil(s.prime_bits_min));o.maxScale=int(std::min(double(mantissa-1),std::floor(s.prime_bits_max)));
       o.auxMarginBits=r.auxMargin;o.securityCap=r.cap.at(n);o.tolerance=s.precisionTolerance();

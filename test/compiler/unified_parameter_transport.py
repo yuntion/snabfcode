@@ -21,7 +21,7 @@ def main():
     with tempfile.TemporaryDirectory() as td:
         base=Path(td); config=base/'space.json'
         args=SimpleNamespace(crypto_parameter_space=config,q_count=4,min_slots=16,aux_prime_margin_bits=2,scale_mode='narrow')
-        policy=dict(candidate_rings=[8192,16384],alpha_min=1,alpha_max=2,max_gadget_trunc_k=0,prime_bits_min=31.5,
+        policy=dict(candidate_rings=[8192,16384],alpha_min=1,alpha_max=4,max_gadget_trunc_k=8,prime_bits_min=31.5,
                     prime_bits_max=57,target_precision_bits=13.25,security_target_bits=130,failure_budget_bits=47,
                     secret_dist=dict(kind='UniformTernary',hamming_weight=0,gaussian_sigma=0),fresh_error_sigma=3.2,attack_model='ClassicalRough')
         config.write_text(json.dumps(policy));seen=[]
@@ -30,6 +30,7 @@ def main():
             return {digest(x):dict(usvp=160.,dual_hybrid=150.) for x in rows}
         raw,env=parameter_request(args,fixture);wire=json.loads(raw); digest_before=hashlib.sha256(raw).digest()
         check(set(env)=={'8192','16384'} and {q['ring'] for q in seen}==set(policy['candidate_rings']),'ring domain lost')
+        check(wire['space']['max_gadget_trunc_k']==8 and wire['space']['alpha_max']==4,'user bounds replaced by backend capabilities')
         check(wire['space']['target_precision_bits']==struct.pack('>d',13.25).hex(),'precision rounded')
         check(all(min(p['attacks'].values())>=130 for e in env.values() for p in e['probes']),'grid not bound to oracle')
         policy['failure_budget_bits']+=1;config.write_text(json.dumps(policy));new,_=parameter_request(args,fixture)

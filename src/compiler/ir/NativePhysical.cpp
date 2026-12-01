@@ -1,5 +1,6 @@
 #include <limits>
 #include "NativePhysical.h"
+#include "CryptoParameterSpace.h"
 #include "NativeCoSlotEntry.h"
 #include "NativeSpatialImport.h"
 #include "NativeReluReplay.h"
@@ -312,6 +313,9 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
     {"aux_margin_bits",opt.auxMarginBits}};
   if(opt.coSlotMagnitude)(*result.getObject("n2_search"))["linear_entry_policy"]="co-slot-v1";
   if(opt.parameterSpace) {
+    if(reportSearch && opt.parameterSpace->max_gadget_trunc_k!=static_cast<unsigned>(opt.maxK))
+      (*result.getObject("n2_search"))["requested_max_gadget_trunc_k"]=int64_t(opt.parameterSpace->max_gadget_trunc_k);
+    // Unchanged requests keep the existing receipt layout.
     result["parameter_space_sha256"]=llvm::toHex(llvm::SHA256::hash(llvm::arrayRefFromStringRef(opt.parameterRequest)),true);
     Array sites;
     for(const auto &site:p.source.matvecs) sites.push_back(Object{{"site",site.resultID},{"operator_sha256",site.operatorSHA256()}});

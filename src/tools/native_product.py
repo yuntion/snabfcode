@@ -65,7 +65,7 @@ def parameter_request(a, oracle):
     rings=s['candidate_rings'];check(isinstance(rings,list) and rings and all(16<=uint(n)<=1<<20 and n&(n-1)==0 for n in rings)
           and len(set(rings))==len(rings),'invalid/unsupported backend rings')
     for k in ('alpha_min','alpha_max','max_gadget_trunc_k'): uint(s[k])
-    check(0<s['alpha_min']<=s['alpha_max'] and s['alpha_min']<=2 and s['max_gadget_trunc_k']==0,'unsupported native P/truncation domain')
+    check(0<s['alpha_min']<=s['alpha_max'] and s['alpha_min']<=2,'no supported native P count in request')
     w={**s,**{k:word(s[k]) for k in float_keys},'secret_dist':{**sd,'gaussian_sigma':word(sd['gaussian_sigma'])}}
     check(0<s['prime_bits_min']<=s['prime_bits_max']<=60 and min(s['security_target_bits'],s['target_precision_bits'],s['failure_budget_bits'])>0,'invalid positive budgets')
     check(0<a.q_count<=64 and 0<uint(a.min_slots) and not a.min_slots&(a.min_slots-1),'invalid Q depth/slot packing')
