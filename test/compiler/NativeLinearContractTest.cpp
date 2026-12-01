@@ -1,5 +1,6 @@
 #include "GeneralLinalgImport.h"
 #include "NativeArithmetic.h"
+#include "NativeLinearRouteNoise.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -118,7 +119,54 @@ void contracts() {
 }
 } // namespace
 
+namespace {
+NativeArithmeticProgram arithmetic(const std::string &src) {
+  NativeArithmeticProgram p; ArithmeticOptions options; options.domain={7,32};
+  std::string why; llvm::raw_string_ostream os(why);
+  if (mlir::failed(deriveNativeArithmetic(src,"generated.mlir",spec,options,p,os))) throw std::runtime_error("arithmetic: "+why);
+  return p;
+}
+void graphContracts() {
+  using O=snabf::pass3::Op;
+  V id(8),z(8);std::iota(id.begin(),id.end(),0);M rows(8,V(8));
+  for (unsigned i=0;i<8;++i) {rows[i][i]=2; rows[i][(i+1)%8]=-2; rows[i][(i+4)%8]=1;}
+  snabf::pass3::Options scalar,co;co.coSlotMagnitude=true;
+  const auto dense=arithmetic(fixture(Form::Matvec,id,id,rows,z));
+  const auto rect=arithmetic(fixture(Form::Rectangle,id,id,rows,z));
+  auto vd=linearPass3NoiseView(dense,co),vr=linearPass3NoiseView(rect,co),vs=linearPass3NoiseView(dense,scalar);
+  check(mlir::succeeded(vd) && mlir::succeeded(vr) && mlir::succeeded(vs),"graph view refused");
+  snabf::pass3::validate(*vd,co);snabf::pass3::validate(*vs,scalar);
+  check(vd->edges.size()==vr->edges.size() && vd->edges.size()==vs->edges.size(),"graph sizes");
+  int tagged=0;
+  for (size_t i=0;i<vd->edges.size();++i) {
+    const auto &a=vd->edges[i],&b=vr->edges[i],&s=vs->edges[i];
+    check(a.op==b.op && a.linearEntry==b.linearEntry && a.entryGain==b.entryGain && a.magnitude==b.magnitude,"source-dependent graph gains");
+    check(a.op==s.op && a.level==s.level && a.inputs==s.inputs && a.gains==s.gains && a.magnitude==s.magnitude && a.shift==s.shift && a.maskLevel==s.maskLevel && a.routeSite==s.routeSite,"scalar view changed a transfer");
+    if (a.linearEntry>=0) { ++tagged;check(s.linearEntry<0 && s.entryGain==0 && dense.graph.edges[i].linearEntry==a.linearEntry,"view mutated source"); }
+  }
+  check(tagged>0 && vd->edges[vd->sink].entryGain==5,"signed coefficients cancelled without proof");
+  V in{11,2,8,0,13},out{7,14,3},bias(16);bias[7]=3;bias[14]=-4;bias[3]=1;
+  M m{{2,-1,0,3,1},{-1,0,2,-3,0},{0,1,-1,0,2}};
+  auto p=arithmetic(fixture(Form::Rectangle,in,out,m,bias));
+  check(mlir::succeeded(linearPass3NoiseView(p,co)),"asymmetric graph view");
+  auto &output=p.graph.edges.at(p.graph.sink);check(output.op==O::AddPlain,"nonzero outs not executed");
+  check(p.publicOperands.at(p.graph.sink)[7]==3 && p.publicOperands.at(p.graph.sink)[14]==-4,"wrong AddPlain payload");
+  auto both=[&] {return mlir::failed(linearPass3NoiseView(p,co)) && mlir::failed(linearPass3NoiseView(p,scalar));};
+  p.publicOperands.at(p.graph.sink)[7]+=1;check(both(),"forged graph outs accepted");p.publicOperands.at(p.graph.sink)[7]-=1;
+  int root=output.inputs.front();auto &gain=p.graph.edges[root].entryGain;const double saved=gain;
+  gain=0;check(both(),"forged graph gain accepted");gain=saved;
+  for (size_t i=0;i<p.graph.edges.size();++i) if (p.graph.edges[i].op==O::Mask) {
+    auto &v=p.publicOperands.at(int(i));auto it=std::find_if(v.begin(),v.end(),[](double x){return x!=0;});
+    if (it!=v.end()) {*it=-*it;check(both(),"forged mask sign accepted");*it=-*it;break;}
+  }
+  auto chain=arithmetic(fixture(Form::Rectangle,id,id,rows,z,true));
+  check(mlir::succeeded(linearPass3NoiseView(chain,co)),"two-site graph view");
+  auto zero=arithmetic(fixture(Form::Rectangle,in,out,M(3,V(5)),bias));
+  check(mlir::succeeded(linearPass3NoiseView(zero,co)),"zero map graph view");
+}
+}
+
 int main() {
-  try { contracts(); std::cout << "PASS native linear operator contracts\n"; return 0; }
+  try { contracts(); graphContracts(); std::cout << "PASS native linear operator contracts and Pass 3 graph views\n"; return 0; }
   catch (const std::exception &e) { std::cerr << e.what() << '\n'; return 1; }
 }
