@@ -230,7 +230,8 @@ def compile_model(a):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__)
+    import sys
+    p=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
     p.add_argument('--frontend', choices=('legacy-heir', 'native-linalg'), default='legacy-heir',
                    help='legacy-heir is default; native-linalg uses the single-ring native backend with no HEIR fallback')
     inspection=p.add_mutually_exclusive_group()
@@ -238,6 +239,7 @@ def main():
     inspection.add_argument('--native-routes-only', metavar='ENCODED_SLOTS', type=int,
                             help='enumerate periodic matvec routes for --log-n; no selection, keys or Go')
     p.add_argument('--input-spec', type=Path, help='ordered native input ports, original function symbol, and declared domain')
+    p.add_argument('--crypto-parameter-space',type=Path,help='complete native search policy JSON; excludes individual crypto-policy options')
     p.add_argument('--mlir',type=Path,required=True); p.add_argument('--out-dir',type=Path,required=True)
     p.add_argument('--input-bound',type=float,required=True); p.add_argument('--precision-bits',type=int,default=12)
     p.add_argument('--security-bits','--security',type=int,default=128)
@@ -264,6 +266,13 @@ def main():
     p.add_argument('--snabf-opt',type=Path); p.add_argument('--log-n',type=int,default=14)
     p.add_argument('--q-count',type=int,default=8); p.add_argument('--min-slots',type=int,default=4096)
     a=p.parse_args()
+    if a.crypto_parameter_space is not None:
+        scalar={'--log-n','--gadget-alpha','--max-k','--prime-bw-min','--prime-bw-max','--precision-bits','--security-bits','--security'}
+        if (a.frontend!='native-linalg' or a.native_import_only or a.native_routes_only is not None or
+                any(v.partition('=')[0] in scalar for v in sys.argv[1:])):
+            p.error('--crypto-parameter-space requires native compilation and cannot override explicit scalar policy options')
+    if a.frontend=='native-linalg' and '--switch-security-bits' in {v.partition('=')[0] for v in sys.argv[1:]}:
+        p.error('the single-ring native path has no separate switching security context')
     try: compile_model(a)
     except (ValueError,OSError,subprocess.CalledProcessError) as e:
         p.exit(1,str(e)+'\n')

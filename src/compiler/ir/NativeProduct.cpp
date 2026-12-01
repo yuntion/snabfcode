@@ -1,4 +1,5 @@
 #include "NativeProduct.h"
+#include "NativeParameterRequest.h"
 #include "Target/Lattigo/NativeSingleGo.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
@@ -23,6 +24,10 @@ void set(ModuleOp m, StringRef k, StringRef v) {
 }
 void carrier(ModuleOp m, StringRef state) {
   std::set<StringRef> allowed{source, ports, stage};
+  if(m->hasAttr("snabf.n1_parameter_space")) {
+    need(!m->hasAttr(n2) && !m->hasAttr("snabf.n1_profile"),"ambiguous native parameter request");
+    allowed.insert("snabf.n1_parameter_space");
+  }
   if(m->hasAttr("snabf.n1_profile")) {
     need(!m->hasAttr(n2),"conflicting native ReLU and N2 profiles");
     need(field(m,"snabf.n1_profile")=="relu-affine-2p-v1","unknown native profile");
@@ -48,6 +53,12 @@ struct Rebuilt {
   size_t attempts = 0;
   const ExactRational budget = ExactRational(1)/(mpz_class(1)<<40); // decoded bias, not probability
   explicit Rebuilt(ModuleOp m) {
+    if(m->hasAttr("snabf.n1_parameter_space")) {
+      auto request=parseNativeParameterRequest(field(m,"snabf.n1_parameter_space"));
+      specializeParameterRequest(request,field(m,source),field(m,ports),options,program,solution,attempts);
+      return;
+    }
+    // Decode historical on-disk input schemas for replay only.
     ArithmeticOptions opt;
     opt.domain = {14, 4096}; opt.polynomial.degrees = {3, 5, 7}; opt.polynomial.composed = false;
     options.maxK = 0; opt.activationTolerance = options.tolerance;

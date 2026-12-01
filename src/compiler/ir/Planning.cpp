@@ -715,8 +715,8 @@ void verifyPlan(ModuleOp m) {
     require(field<IntegerAttr>(op, "site").getInt() == int64_t(i) &&
                 alternatives(b, r) == op->getAttr("candidates"),
             "stale candidate catalog");
-    auto it = llvm::find_if(r.candidates, [&](auto &x) {
-      return routeAttr(b, x) == op->getAttr("selected");
+    auto it = llvm::find_if(r.candidates, [&, selected = op->getAttr("selected")](auto &x) {
+      return routeAttr(b, x) == selected;
     });
     require(it != r.candidates.end(), "invalid selected tower");
     require(c.contexts[i]==op->getAttr("route_context"),"stale route pricing, key family or layout feedback");

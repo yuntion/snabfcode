@@ -31,18 +31,20 @@ def estimated(req, costs):
     return dict(request=req, attacks=checked_attacks(costs[digest(req)], req))
 
 
-def search_envelope(n, target, oracle):
+def search_envelope(n, target, oracle, *, max_bits=None):
     """Only a directly measured power of two can be returned. No basis argument."""
-    need(type(n) is int and n in (16384, 32768, 65536) and type(target) is int and target == 128,
+    need(type(n) is int and 16<=n<=1<<20 and n&(n-1)==0 and type(target) in (float,int) and math.isfinite(target) and target>0,
          'unsupported N/security target')
     # Probe the bounded policy grid [N/128,N/32] with step N/512. Bisection
     # is a search heuristic, not a proof of the mathematical maximum. Even
     # a nonmonotone estimator cannot authorize an unmeasured cap.
-    step = n // 512
-    lo, hi, selected, probes = 4, 16, None, []
+    step = max(1,n // 512)
+    ceiling=16*step if max_bits is None else min(16*step,max_bits)
+    bottom=4*step if max_bits is None else min(4*step,ceiling)
+    lo, hi, selected, probes = (bottom+step-1)//step,(ceiling+step-1)//step,None,[]
     while lo <= hi:
         m = (lo + hi) // 2
-        bits = m * step
+        bits = min(m * step,ceiling)
         req = request('n2.search-envelope', n, [], [], 1 << bits)
         row = estimated(req, oracle([req]))
         probes.append(dict(bits=bits, **row))
@@ -51,9 +53,9 @@ def search_envelope(n, target, oracle):
             lo = m + 1
         else:
             hi = m - 1
-    need(selected is not None, 'no measured 128-bit envelope on the policy grid')
+    need(selected is not None, 'no measured finite envelope meeting the requested security target')
     return dict(schema='snabf.n2.search-envelope.v1', ring=n, target_bits=target, cap_bits=selected,
-                min_grid=4*step, max_grid=16*step, grid_step=step, probes=probes)
+                min_grid=bottom, max_grid=ceiling, grid_step=step, probes=probes)
 
 
 def ntt_prime(v, n):

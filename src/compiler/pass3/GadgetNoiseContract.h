@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+namespace snabf::ir { struct CryptoParameterSpace; }
 namespace snabf::pass3 {
 class CostProfile;
 enum class Op {
@@ -68,6 +69,8 @@ struct Options {
   int auxMarginBits = 2;
   std::shared_ptr<const CostProfile> costProfile; // null: frozen legacy proxy
   bool coSlotMagnitude = false; // IR extraction policy; absent in frozen plans.
+  std::shared_ptr<const ir::CryptoParameterSpace> parameterSpace;
+  std::string parameterRequest; // exact canonical source request, bound by both consumers
   bool customLimits() const { return primeWidthMin != 24. || primeWidthMax != 59. || auxMarginBits != 2; }
   bool blockSearch() const { return alpha != -1 || heterogeneous || customLimits(); }
   bool admits(int count) const {

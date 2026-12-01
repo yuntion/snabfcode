@@ -304,6 +304,8 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
     {"heir_scale_anchor",opt.heirScaleAnchor},{"prime_bw",Array{opt.primeWidthMin,opt.primeWidthMax}},
     {"aux_margin_bits",opt.auxMarginBits}};
   if(!spatial && n2 && opt.coSlotMagnitude)(*result.getObject("n2_search"))["linear_entry_policy"]="co-slot-v1";
+  if(opt.parameterSpace) result["parameter_space_sha256"]=llvm::toHex(
+    llvm::SHA256::hash(llvm::arrayRefFromStringRef(opt.parameterRequest)),true);
   auto canonical=llvm::formatv("{0}",llvm::json::Value(Object(result))).str();
   result["emit_sha256"]=llvm::toHex(llvm::SHA256::hash(llvm::arrayRefFromStringRef(canonical)),true);
   if(verified){s.errors.clear();for(const auto &w:wires)s.errors.push_back(pass2::upperDouble(w.err+abs(w.s.effective/w.s.metadata-1)*w.mag));*verified=std::move(s);}

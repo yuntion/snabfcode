@@ -66,10 +66,10 @@ void validate(const Graph &g, const Options &o) {
     throw std::invalid_argument("calibrated pricing requires explicit gadget alpha (0 for auto)");
   if (g.n < 4 || (g.n & (g.n - 1)) || g.levels < 1 || g.sink < 0 ||
       g.sink >= int(g.edges.size()) ||
-      !(o.minBase >= 20 && o.minBase <= 60 && o.minScale >= 24 &&
+      !(o.minBase >= 20 && o.minBase <= 60 && o.minScale >= (o.parameterSpace ? 20 : 24) &&
         o.minScale <= o.maxScale && o.maxScale <= 52 && o.maxK >= 0 &&
         o.alpha >= -1 && o.alpha <= 4 && (!o.heirScaleAnchor || o.heterogeneous) &&
-        o.primeWidthMin >= 20. && o.primeWidthMin < o.primeWidthMax && o.primeWidthMax <= 59. &&
+        o.primeWidthMin >= 20. && o.primeWidthMin < o.primeWidthMax && o.primeWidthMax <= (o.parameterSpace ? 60. : 59.) &&
         o.auxMarginBits >= 2 && o.auxMarginBits <= 59 &&
         std::isfinite(o.securityCap) && o.securityCap > 0 &&
         std::isfinite(o.guardBits) && o.guardBits >= 1 &&

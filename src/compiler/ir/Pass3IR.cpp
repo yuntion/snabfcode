@@ -764,7 +764,7 @@ DictionaryAttr boundaryFeedback(ModuleOp src, ModuleOp mixed, DictionaryAttr bas
   std::vector<std::pair<int,int>> cuts;
   SmallVector<int> sourceIndices;
   for (auto [j, v] : llvm::enumerate(mixedValues)) {
-    auto bridge = llvm::find_if(after.bridges, [&](ConvertOp op) { return op.getInput() == v; });
+    auto bridge = llvm::find_if(after.bridges, [value = v](ConvertOp op) { return op.getInput() == value; });
     auto si = before.results.find(sourceValues[j]), mi = after.results.find(v);
     require(bridge != after.bridges.end() && si != before.results.end() && mi != after.results.end() &&
             before.g.edges[si->second].id == field<StringAttr>(cast<DictionaryAttr>(uses[j]), "edge_id").getValue(),

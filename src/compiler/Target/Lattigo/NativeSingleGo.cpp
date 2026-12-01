@@ -1,4 +1,5 @@
 #include "NativeSingleGo.h"
+#include "ir/CryptoParameterSpace.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/SHA256.h"
 
@@ -23,7 +24,8 @@ void screen(const NativeArithmeticProgram &p,const pass3::Solution &s,const pass
   auto bound=[&](const char *id,const mpz_class &m){
     auto *v=rows->getObject(id); auto *a=v?v->getObject("attacks"):nullptr;
     check(a && v->getString("modulus")==m.get_str() && a->getNumber("usvp") && a->getNumber("dual_hybrid"),"incomplete concrete estimate");
-    for(auto &[_,x]:*a){auto t=x.getAsNumber();check(t && std::isfinite(*t) && *t>=128,"failed concrete 128-bit gate");}
+    const double target=opts.parameterSpace ? opts.parameterSpace->security_target_bits : 128.;
+    for(auto &[_,x]:*a){auto t=x.getAsNumber();check(t && std::isfinite(*t) && *t>=target,"failed concrete security gate");}
   };
   bound("Q",q);bound("QP",q*aux);bound("envelope",mpz_class(1)<<int(std::ceil(opts.securityCap)));
 }
