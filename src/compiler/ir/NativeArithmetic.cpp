@@ -269,6 +269,11 @@ struct Builder {
       "[SNABF_NATIVE_RELU_PROFILE] explicit profile needs an original ReLU witness");
     auto out=data.at(ins.getArray("outputs")->front().getAsObject()->getString("value")->str());
     p.graph.sink=out.e; p.graph.approximation=out.approximation;
+    // An optional entrance certificate must not enter the scalar graph. The
+    // original scalar magnitudes and gains remain in force on every edge.
+    if(!tagEntry) for(auto &edge:p.graph.edges) {
+      edge.linearEntry=-1; edge.entryGain=0;
+    }
   }
 };
 } // namespace
