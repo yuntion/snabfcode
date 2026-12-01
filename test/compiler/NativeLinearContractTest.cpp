@@ -1,0 +1,124 @@
+#include "GeneralLinalgImport.h"
+#include "NativeArithmetic.h"
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <iostream>
+#include <numeric>
+#include <sstream>
+#include <stdexcept>
+
+using namespace snabf::native;
+using V = std::vector<int>;
+using M = std::vector<V>;
+namespace {
+void check(bool ok, const char *why) { if (!ok) throw std::runtime_error(why); }
+const char *spec = R"({"schema":"snabf.native-input-spec.v1","inputs":[{"func_symbol":"probe","arg_index":0,"source_id":"input","classification":"secret","domain":[-2,2]}]})";
+
+std::string vector(const V &v, bool fp) {
+  std::string r; for (int x:v) { if (!r.empty()) r+=", "; r+=std::to_string(x); if (fp) r+=".0"; } return r;
+}
+std::string matrix(const M &m) {
+  std::string r; for (const auto &row:m) { if (!r.empty()) r+=", "; r+="["+vector(row,true)+"]"; } return "["+r+"]";
+}
+enum class Form { Matvec, Rectangle };
+std::string fixture(Form f, const V &in, const V &out, const M &m, const V &bias, bool second=false) {
+  const auto vt="tensor<"+std::to_string(bias.size())+"xf64>";
+  const auto mt="tensor<"+std::to_string(out.size())+"x"+std::to_string(in.size())+"xf64>";
+  std::ostringstream s; s << "module { func.func @probe(%x: " << vt << ") -> " << vt << " {\n";
+  s << "%b = arith.constant dense<[" << vector(bias,true) << "]> : " << vt << "\n";
+  if (f==Form::Matvec) {
+    s << "%k = arith.constant dense<" << matrix(m) << "> : " << mt << "\n";
+    s << "%y = linalg.matvec ins(%k, %x : " << mt << ", " << vt << ") outs(%b : " << vt << ") -> " << vt << "\n";
+  } else {
+    const auto emit = [&](const char *lhs,const char *data) {
+      s << lhs << " = \"snabf.rect_matvec\"(" << data << ", %b) {weights = dense<" << matrix(m) << "> : " << mt
+        << ", in_slots = array<i64: " << vector(in,false) << ">, out_slots = array<i64: " << vector(out,false)
+        << ">} : (" << vt << ", " << vt << ") -> " << vt << "\n";
+    };
+    emit("%y","%x"); if (second) emit("%z","%y");
+  }
+  s << "return " << (second?"%z":"%y") << " : " << vt << "\n} }\n"; return s.str();
+}
+NativeLinearProgram derive(const std::string &src) {
+  NativeLinearProgram p; std::string why; llvm::raw_string_ostream os(why);
+  if (mlir::failed(deriveNativeLinear(src,"generated.mlir",spec,{7,32},p,os))) throw std::runtime_error("derive: "+why);
+  return p;
+}
+bool rejected(const std::string &src) {
+  NativeLinearProgram p; std::string why; llvm::raw_string_ostream os(why);
+  return mlir::failed(deriveNativeLinear(src,"generated.mlir",spec,{7,32},p,os));
+}
+
+// Independent oracle: no diagonal extraction, folding or route enumeration.
+void replay(const NativeLinearProgram &p, const M &matrix, const V &src, const V &dst, const V &bias) {
+  const auto &m=p.matvecs.at(0); const auto slots=p.domain.encodedSlots;
+  check(m.sourceOutsBits.size()==bias.size() && m.initialAccumulator.size()==bias.size(),"outs width");
+  check(m.inputSlots==std::vector<unsigned>(src.begin(),src.end()) &&
+        m.outputSlots==std::vector<unsigned>(dst.begin(),dst.end()),"coordinate maps");
+  for (size_t i=0;i<bias.size();++i)
+    check(m.sourceOutsBits[i]==std::bit_cast<uint64_t>(double(bias[i])) && m.initialAccumulator[i]==bias[i],"outs bits");
+  std::vector<double> x(slots), want(bias.begin(),bias.end());
+  for (unsigned i=0;i<slots;++i) x[i]=double(int(i%p.width)*3-13);
+  for (size_t r=0;r<dst.size();++r) for (size_t c=0;c<src.size();++c) want[dst[r]]+=matrix[r][c]*x[src[c]];
+  for (size_t k=0;k<m.candidates.size();++k) {
+    auto bound=bindLinearRoute(p,0,k);check(bound.has_value(),"cannot bind verified route");
+    const auto &route=m.candidates[k]; std::vector<double> got(slots); std::vector<uint64_t> bits(slots);
+    for (size_t t=0;t<route.terms.size();++t) {
+      check(mlir::succeeded(bound->materializeMask(t,bits)),"candidate mask"); auto [d,b,g]=route.terms[t];
+      for (unsigned r=0;r<slots;++r) got[r]+=std::bit_cast<double>(bits[(r+g)%slots])*x[(r+g+b)%slots];
+    }
+    for (unsigned r=0;r<slots;++r) check(got[r]+m.initialAccumulator[r%p.width]==want[r%p.width],"lane oracle");
+  }
+}
+
+template<class F> void tamper(const std::string &src, F f) {
+  auto p=derive(src); f(p.matvecs[0]); std::vector<uint64_t> bits(p.domain.encodedSlots,99);
+  check(mlir::failed(verifyLinearSite(p,0)) && !bindLinearRoute(p,0,0),"forged site bound");
+  check(mlir::failed(p.materializeMask(0,0,0,bits)) && bits.front()==99,"forged site emitted mask");
+  check(mlir::failed(takeNativeLinearContractReceipt(std::move(p))),"forged site receipted");
+}
+
+void contracts() {
+  V id(8), zero(8);std::iota(id.begin(),id.end(),0); M signedRows(8,V(8));
+  for (int r=0;r<8;++r) { signedRows[r][r]=2; signedRows[r][(r+1)%8]=-2; signedRows[r][(r+4)%8]=1; }
+  const auto dense=fixture(Form::Matvec,id,id,signedRows,zero),rect=fixture(Form::Rectangle,id,id,signedRows,zero);
+  auto a=derive(dense),b=derive(rect);replay(a,signedRows,id,id,zero);replay(b,signedRows,id,id,zero);
+  check(a.matvecs[0].operatorSHA256()==b.matvecs[0].operatorSHA256(),"equivalent operators disagree");
+  check(a.matvecs[0].weightSHA256!=b.matvecs[0].weightSHA256,"operator and source identity conflated");
+  V in{11,2,8,0,13},out{7,14,3},bias(16);bias[7]=3;bias[14]=-4;bias[3]=1;
+  const M m{{2,-1,0,3,1},{-1,0,2,-3,0},{0,1,-1,0,2}};
+  const auto sparse=fixture(Form::Rectangle,in,out,m,bias);auto p=derive(sparse);replay(p,m,in,out,bias);
+  auto v2=takeNativeLinearContractReceipt(std::move(p));check(mlir::succeeded(v2),"v2 receipt rejected");
+  auto *c=v2->getArray("matvecs")->front().getAsObject()->getObject("operator_contract");
+  check(c && c->getArray("source_outs_bits")->size()==16 && c->getArray("initial_accumulator_f64_bits")->size()==16,"v2 outs receipt");
+  M allZero(3,V(5));auto zp=derive(fixture(Form::Rectangle,in,out,allZero,bias));replay(zp,allZero,in,out,bias);
+  check(zp.matvecs[0].diagonals.empty(),"zero linear map has a spurious term");
+  tamper(sparse,[](auto &s){s.diagonals.begin()->second.rowBits[0]^=1;});
+  tamper(sparse,[](auto &s){s.initialAccumulator[7]+=1;});
+  tamper(sparse,[](auto &s){s.sourceOutsBits[7]^=1;});
+  tamper(sparse,[](auto &s){std::swap(s.inputSlots[0],s.inputSlots[1]);});
+  tamper(sparse,[](auto &s){std::swap(s.outputSlots[0],s.outputSlots[1]);});
+  tamper(sparse,[](auto &s){s.weightRoundingL1=0.5;});
+  tamper(sparse,[](auto &s){s.biasRounding=0.25;});
+  tamper(sparse,[](auto &s){s.candidates[0].terms[0].giant^=1;});
+  tamper(sparse,[](auto &s){s.candidates[0].galoisKeys.push_back(99);});
+  tamper(sparse,[](auto &s){s.inputID+=".forged";});
+  auto snap=derive(sparse);auto bound=bindLinearRoute(snap,0,0);std::vector<uint64_t> before(32),after(32);
+  check(bound && mlir::succeeded(bound->materializeMask(0,before)),"snapshot bind");
+  snap.matvecs[0].diagonals.clear();check(!bindLinearRoute(snap,0,0),"mutated program rebound");
+  check(mlir::succeeded(bound->materializeMask(0,after)) && after==before,"bound mask changed after tamper");
+  auto chain=derive(fixture(Form::Rectangle,id,id,signedRows,zero,true));check(chain.matvecs.size()==2,"chain sites");
+  std::swap(chain.matvecs[0],chain.matvecs[1]);
+  check(mlir::succeeded(verifyLinearSourceBindings(chain)) && findLinearSite(chain,chain.matvecs[1].resultID)==1,"positional binding");
+  chain.inspection["source_sha256"]="forged";check(mlir::failed(verifyLinearSourceBindings(chain)),"forged inspection");
+  auto bad=bias;bad[0]=1;check(rejected(fixture(Form::Rectangle,in,out,m,bad)),"inactive outs accepted");
+  auto alias=in;alias[1]=alias[0];check(rejected(fixture(Form::Rectangle,alias,out,m,bias)),"aliased layout accepted");
+  zero[0]=1;check(rejected(fixture(Form::Matvec,id,id,signedRows,zero)),"unsupported named matvec nonzero outs accepted");
+}
+} // namespace
+
+int main() {
+  try { contracts(); std::cout << "PASS native linear operator contracts\n"; return 0; }
+  catch (const std::exception &e) { std::cerr << e.what() << '\n'; return 1; }
+}
