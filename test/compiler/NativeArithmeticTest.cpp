@@ -1,4 +1,5 @@
 #include "NativeArithmetic.h"
+#include "NativeReluAuditBasis.h"
 #include "NativeReluIsolation.h"
 #include "pass3/ConcreteVerifier.h"
 #include "Target/Lattigo/NativeSingleGo.h"
@@ -56,7 +57,7 @@ int main(int argc,char **argv) {
       if(mlir::failed(deriveNativeArithmetic((*bytes)->getBuffer(),argv[1],(*spec)->getBuffer(),opt,p,llvm::errs())))return 1;
       if(llvm::StringRef(argv[3])=="--relu-physical") {
         unsigned arm=0;if(llvm::StringRef(argv[4]).getAsInteger(10,arm))return 2;
-        auto s=nativeReluBasis(p,arm);llvm::json::Array q,ps;for(auto v:s.q)q.push_back(v);for(auto v:s.p)ps.push_back(v);
+        auto s=snabf::native::test::nativeReluBasis(p,arm);llvm::json::Array q,ps;for(auto v:s.q)q.push_back(v);for(auto v:s.p)ps.push_back(v);
         llvm::json::Object row{{"source",p.source.inspection.getString("source_sha256")->str()},
           {"input_spec",p.source.inspection.getString("input_spec_sha256")->str()},{"scale",s.scale},
           {"q",std::move(q)},{"p",std::move(ps)},{"ring",p.graph.n},{"security_cap",o.securityCap},{"approximation",p.graph.approximation}};
@@ -74,7 +75,7 @@ int main(int argc,char **argv) {
         if(!claim)throw std::invalid_argument(llvm::toString(claim.takeError()));
         checkNativeReluWitness(p,claim->getAsObject());return 0;
       }
-      auto w=nativeReluWitness(p); auto candidate=nativeReluFixedBasis(p); llvm::json::Array q,aux;
+      auto w=nativeReluWitness(p); auto candidate=snabf::native::test::nativeReluFixedBasis(p); llvm::json::Array q,aux;
       for(auto x:candidate.q)q.push_back(x); for(auto x:candidate.p)aux.push_back(x);
       std::string why;
       try { why=pass3::replay(p.graph,o,candidate).reason; } catch(const std::exception &e){why=e.what();}

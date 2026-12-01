@@ -37,12 +37,6 @@ struct NativeArithmeticProgram {
 };
 
 void configureNativeRelu(ArithmeticOptions &,pass3::Options &);
-// Historical audit fixtures only. Neither search nor the checker selects a
-// basis by comparing the source, its witness, or its parameters to these arms.
-pass3::Solution nativeReluFixedBasis(const NativeArithmeticProgram &);
-inline constexpr unsigned nativeReluArms=8;
-pass3::Solution nativeReluBasis(const NativeArithmeticProgram &, unsigned arm);
-
 // No disk receipts as inputs; failure leaves the destination unchanged.
 mlir::LogicalResult deriveNativeArithmetic(llvm::StringRef bytes, llvm::StringRef sourceName,
     llvm::StringRef inputSpec, const ArithmeticOptions &, NativeArithmeticProgram &,
