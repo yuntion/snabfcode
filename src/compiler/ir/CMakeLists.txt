@@ -113,6 +113,12 @@ if(BUILD_TESTING)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   add_test(NAME UnifiedParameterTransport COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/../../../test/compiler/unified_parameter_transport.py" "$<TARGET_FILE:snabf-native-opt>")
+  add_test(NAME NativeSiteProjectionNative COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../test/compiler/native_linear_site_projection.py" "$<TARGET_FILE:snabf-native-opt>")
+  if(TARGET snabf-opt)
+  add_test(NAME NativeSiteProjectionFull COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../test/compiler/native_linear_site_projection.py" "$<TARGET_FILE:snabf-opt>")
+  endif()
 endif()
 add_dependencies(snabf-native-opt snabf_pass_decls)
 target_include_directories(snabf-native-opt PRIVATE "${gen}")
