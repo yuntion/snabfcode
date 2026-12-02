@@ -158,9 +158,14 @@ int main(int argc,char **argv) {
   try {
     if (argc==1) unit();
     else if (argc==3 && std::string(argv[1])=="--estimator") live(argv[2]);
-    else if (argc==3 && std::string(argv[1])=="--reject-estimator") {
+    else if (argc==3 && std::string(argv[1])=="--reject-saturated") {
+      // Both pinned rough attacks return +Infinity on this exact Q instance.
+      // Do not accept DBL_MAX after downward rounding as a finite measurement.
+      a::PinnedEstimator est(argv[2]);
+      rejects("no finite raw attack", "estimator unavailable",[&]{est.measure(16384,"3096059026880734904246566913");});
+    } else if (argc==3 && std::string(argv[1])=="--reject-estimator") {
       rejects("wrong/dirty estimator checkout","estimator unavailable",[&]{a::PinnedEstimator bad(argv[2]);});
-    } else throw std::invalid_argument("usage: EncMatvecPlannerTest [--estimator ROOT | --reject-estimator ROOT]");
+    } else throw std::invalid_argument("usage: EncMatvecPlannerTest [--estimator ROOT | --reject-estimator ROOT | --reject-saturated ROOT]");
     return 0;
   } catch(const std::exception &e) {std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}
 }

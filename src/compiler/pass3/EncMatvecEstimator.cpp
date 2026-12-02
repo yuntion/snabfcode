@@ -63,8 +63,11 @@ with tempfile.TemporaryDirectory(prefix='snabf-estimator-') as tmp:
         for attack,v in sorted(raw.items()):
             # Lower endpoint for log2 of the estimator's reported rop, then
             # round down once more through binary64. This is an estimate.
-            low=math.nextafter(float(R(v['rop']).log2().lower()),-math.inf)
-            if not math.isfinite(low) or low<=0: raise ValueError('invalid attack cost')
+            endpoint=float(R(v['rop']).log2().lower())
+            # nextafter(+inf,-inf) is DBL_MAX, not finite measured evidence.
+            if not math.isfinite(endpoint) or endpoint<=0: raise ValueError('nonfinite or nonpositive raw attack cost')
+            low=math.nextafter(endpoint,-math.inf)
+            if low<=0: raise ValueError('invalid lower-rounded attack cost')
             fields.extend((attack,repr(low)))
         print('COST',ns,qs,len(raw),*fields,flush=True)
 )SAGE";
