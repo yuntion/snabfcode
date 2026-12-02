@@ -122,7 +122,11 @@ LogicalResult plan(ModuleOp m,StringRef spaceFile,StringRef client) {
   try {
     auto src=readSource(m);if(failed(src))return failure();Builder b(m.getContext());auto policy=ckksartifact::defaultPolicy(b);
     if(!spaceFile.empty()){auto bytes=llvm::MemoryBuffer::getFile(spaceFile);need(bool(bytes),"cannot read typed parameter request");
-      policy=dyn_cast_or_null<DictionaryAttr>(parseAttribute((*bytes)->getBuffer().trim(),m.getContext()));}
+      auto wire=dyn_cast_or_null<DictionaryAttr>(parseAttribute((*bytes)->getBuffer().trim(),m.getContext()));
+      need(bool(wire),"expected typed parameter dictionary");
+      if(!wire.get("candidate_rings")) {NamedAttrList inherit(wire);inherit.set("candidate_rings",policy.get("candidate_rings"));
+        wire=inherit.getDictionary(m.getContext());}
+      policy=wire;}
     auto space=ckksartifact::readPolicy(policy);auto domain=src->domain.str();
     em::PinnedEstimator oracle(estimator());em::Ports ports{domain,domain,domain,"fresh-pk","fresh-pk",encnoise::modelV1};
     auto plan=em::selectProved({space,src->rows,src->columns,src->absW.getValueAsDouble(),src->absX.getValueAsDouble()},oracle,ports);

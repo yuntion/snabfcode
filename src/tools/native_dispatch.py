@@ -42,10 +42,15 @@ def policy_attr(a):
         if t == 'a' and isinstance(x,list): return 'array<i64'+(': '+', '.join(map(integer,x)) if x else '')+'>'
         raise ValueError('crypto parameter space: invalid attribute')
 
-    return fields(s,dict(candidate_rings='a',alpha_min='i',alpha_max='i',max_gadget_trunc_k='i',
+    types=dict(candidate_rings='a',alpha_min='i',alpha_max='i',max_gadget_trunc_k='i',
         prime_bits_min='f',prime_bits_max='f',target_precision_bits='f',security_target_bits='f',
         failure_budget_bits='f',fresh_error_sigma='f',attack_model='s',
-        secret_dist=dict(kind='s',hamming_weight='i',gaussian_sigma='f')))
+        secret_dist=dict(kind='s',hamming_weight='i',gaussian_sigma='f'))
+    if a.crypto_parameter_space is None and '--log-n' not in a.explicit:
+        # No requested ring: let the registered compiler profile supply its
+        # full physical capability. The old single-input planner is unchanged.
+        s.pop('candidate_rings');types.pop('candidate_rings')
+    return fields(s,types)
 
 
 def compile_registered(a):

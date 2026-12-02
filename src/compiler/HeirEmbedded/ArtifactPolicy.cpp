@@ -5,7 +5,10 @@ namespace snabf::ckksartifact {
 using namespace mlir;
 DictionaryAttr defaultPolicy(Builder &b) {
   NamedAttrList d;
-  d.set("candidate_rings",b.getDenseI64ArrayAttr({1<<14}));
+  // Ordinary periodic clients support the standard rings logN 10..16.
+  // Enumerate the capability, not a previously successful cryptographic tuple.
+  SmallVector<int64_t> rings;for(unsigned logN=10;logN<=16;++logN)rings.push_back(1LL<<logN);
+  d.set("candidate_rings",b.getDenseI64ArrayAttr(rings));
   d.set("alpha_min",b.getI64IntegerAttr(1));d.set("alpha_max",b.getI64IntegerAttr(1));
   d.set("max_gadget_trunc_k",b.getI64IntegerAttr(0));d.set("prime_bits_min",b.getF64FloatAttr(24));
   d.set("prime_bits_max",b.getF64FloatAttr(59));d.set("target_precision_bits",b.getF64FloatAttr(12));

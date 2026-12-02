@@ -46,7 +46,8 @@ def mutations(text):
             'missing-contract':sub('snabf.enc_matvec =','snabf.forged_contract ='),
             'wrong-layout-type':text.replace('"snabf.periodic_diagonals.v1"','"foreign"'),
             'unbound-security-modulus':re.sub(r'modulus = "[0-9]+"','modulus = "1"',text,count=1),
-            'below-target-attack':re.sub(r'dual_hybrid = [^ ,]+ : f64','dual_hybrid = 1.0 : f64',text,count=1)}
+            'below-target-attack':re.sub(r'dual_hybrid = [^ ,]+ : f64','dual_hybrid = 1.0 : f64',text,count=1),
+            'saturated-attack':re.sub(r'dual_hybrid = [^ ,]+ : f64','dual_hybrid = 0x7FEFFFFFFFFFFFFF : f64',text,count=1)}
 
 
 def run(a):

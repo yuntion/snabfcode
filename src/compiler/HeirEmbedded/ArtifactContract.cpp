@@ -223,7 +223,8 @@ static bool boundSecurity(DictionaryAttr d, const ir::CryptoParameterSpace &spac
     if(!ring || !ring.getType().isSignlessInteger(64) || ring.getInt()!=int64_t(n) ||
        sub.getAs<StringAttr>("modulus")!=mod.get_str() || !attacks || attacks.size()!=2)return false;
     for(auto algorithm:{"usvp","dual_hybrid"}){auto v=attacks.getAs<FloatAttr>(algorithm);if(!v || !v.getType().isF64() ||
-       !v.getValue().isFinite() || v.getValueAsDouble()<space.security_target_bits)return false;}
+       !v.getValue().isFinite() || v.getValueAsDouble()==std::numeric_limits<double>::max() ||
+       v.getValueAsDouble()<space.security_target_bits)return false;}
     return true;
   };
   return entry("envelope",env) && entry("q",Q) && entry("qp",Q*P);
