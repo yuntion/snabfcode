@@ -30,10 +30,19 @@ func NewEncMatvecClient(p ckks.Parameters, m, k int, absW, absX float64) (*EncMa
 	s := 1 << bits.Len(uint(max(m, k)-1))
 	n := p.N()
 	d := p.LogDefaultScale()
+	meta := p.DefaultScale()
 	if n < 1024 || n > 65536 || p.RingType() != ring.Standard || p.MaxLevel() != 1 || p.MaxLevelP() != 0 || p.MaxSlots() != n/2 || p.MaxSlots()%s != 0 ||
-		d < 1 || d > 53 || p.EncodingPrecision() != 53 || p.DefaultScale().Float64() != math.Ldexp(1, d) || p.LevelsConsumedPerRescaling() != 1 ||
+		!p.NTTFlag() || p.NthRoot() != 2*n || p.RingP().NthRoot() != uint64(2*n) ||
+		d < 1 || d > 53 || p.EncodingPrecision() != 53 || meta.Mod != nil || meta.Value.Prec() != rlwe.ScalePrecision || !meta.Equal(rlwe.NewScale(math.Ldexp(1, d))) || p.LevelsConsumedPerRescaling() != 1 ||
 		p.Xs() != (ring.Ternary{P: 2.0 / 3.0}) || p.Xe() != (ring.DiscreteGaussian{Sigma: 3.2, Bound: 19.2}) {
 		return nil, errors.New("unsupported encmatvec sampler/encoding profile")
+	}
+	seen := map[uint64]bool{}
+	for _, v := range []uint64{p.Q()[0], p.Q()[1], p.P()[0]} {
+		if seen[v] || v >= 1<<61 || v%uint64(2*n) != 1 {
+			return nil, errors.New("unsupported encmatvec ordered basis")
+		}
+		seen[v] = true
 	}
 	if !checkDiagonalRoots(ckks.GetRootsComplex128(2*n), 2*n, max(2, s)) {
 		return nil, errors.New("encmatvec encoder root guard failed")
