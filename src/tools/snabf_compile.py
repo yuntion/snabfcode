@@ -71,8 +71,12 @@ def checked_pricing(a):
 def compile_model(a):
     if getattr(a, 'frontend', 'legacy-heir') != 'legacy-heir':
         if a.native_import_only or a.native_routes_only is not None:
+            if a.input_bound is None or a.emit is not None: raise ValueError('native inspection requires --input-bound and does not emit CKKS')
             from native_inspection import inspect_native
             return inspect_native(a)
+        from native_dispatch import compile_registered
+        if compile_registered(a): return
+        if a.emit is not None or a.input_bound is None: raise ValueError('this source uses the historical native pipeline; its input specification and --input-bound are required')
         from native_product import native_compile
         return native_compile(a)
     if a.native_import_only or a.native_routes_only is not None or a.input_spec is not None:
@@ -241,7 +245,7 @@ def main():
     p.add_argument('--input-spec', type=Path, help='ordered native input ports, original function symbol, and declared domain')
     p.add_argument('--crypto-parameter-space',type=Path,help='complete native search policy JSON; excludes individual crypto-policy options')
     p.add_argument('--mlir',type=Path,required=True); p.add_argument('--out-dir',type=Path,required=True)
-    p.add_argument('--input-bound',type=float,required=True); p.add_argument('--precision-bits',type=int,default=12)
+    p.add_argument('--input-bound',type=float,help='required unless both source ports carry their own bounds'); p.add_argument('--precision-bits',type=int,default=12)
     p.add_argument('--security-bits','--security',type=int,default=128)
     p.add_argument('--gadget-alpha', type=int, choices=range(5), help='explicit fixed-block v2 P count; 0 searches {1,2}; omit for legacy single-P')
     p.add_argument('--cost-profile',type=Path,help='measured gadget invocations on ordered Q/P, keep-source only')
@@ -262,10 +266,14 @@ def main():
     cert.add_argument('--certify-failure-bits',type=int)
     cert.add_argument('--certify-failure-prob','--certify-prob',type=float)
     p.add_argument('--emit-go',action='store_true')
+    p.add_argument('--emit',choices=['ckks-mlir'],help='select the checked CKKS MLIR output stage')
     p.add_argument('--security-cache',type=Path,default=Path.home()/'.cache/snabf/measure-v1')
     p.add_argument('--snabf-opt',type=Path); p.add_argument('--log-n',type=int,default=14)
     p.add_argument('--q-count',type=int,default=8); p.add_argument('--min-slots',type=int,default=4096)
     a=p.parse_args()
+    a.explicit={v.partition('=')[0] for v in sys.argv[1:] if v.startswith('--')}
+    if a.frontend=='legacy-heir' and (a.input_bound is None or a.emit is not None):
+        p.error('legacy-heir requires --input-bound and does not provide the registered native CKKS artifact')
     if a.crypto_parameter_space is not None:
         scalar={'--log-n','--gadget-alpha','--max-k','--prime-bw-min','--prime-bw-max','--precision-bits','--security-bits','--security'}
         if (a.frontend!='native-linalg' or a.native_import_only or a.native_routes_only is not None or

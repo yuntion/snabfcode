@@ -1,4 +1,6 @@
 #include "NativeProduct.h"
+#include "NativeMatvec.h"
+#include "HeirEmbedded/ArtifactContract.h"
 #include "pass4/FullSlotProduct.h"
 #include "mlir/Pass/Pass.h"
 #ifndef SNABF_NATIVE_ONLY
@@ -149,7 +151,17 @@ struct Planner : impl::PlanBase<Planner> {
 #endif
 struct NativePlanner : impl::NativePlanBase<NativePlanner> {
   using Base::Base;
+  void getDependentDialects(DialectRegistry &r) const override {
+    native::matvec::registerDialects(r);ckksartifact::registerDialects(r);
+  }
   void runOnOperation() override {
+    auto m=getOperation();
+    if(m->hasAttr("snabf.native_source") || native::matvec::matchesSource(m)) {
+      if(!proposal.empty()){m.emitError("this source produces CKKS IR directly");return signalPassFailure();}
+      auto ok=m->hasAttr("snabf.native_source")?native::matvec::dispatchSource(m,policy,clientABI,sourceHandoff):native::matvec::plan(m,policy,clientABI);
+      if(failed(ok))signalPassFailure();return;
+    }
+    if(!policy.empty() || !clientABI.empty() || !sourceHandoff.empty()){m.emitError("unexpected source options for a legacy plan");return signalPassFailure();}
     if (failed(native::planProduct(getOperation(), proposal))) signalPassFailure();
   }
 };
@@ -167,6 +179,11 @@ struct Checker : impl::CheckPlanBase<Checker> {
   }
 #endif
   void runOnOperation() override {
+    if(ckksartifact::isArtifact(getOperation())) {
+      if(!nativeSecurity.empty() || requireDown || !noiseAudit.empty() || b2iLocal || requireNoiseCert || precisionBits!=12) {
+        getOperation().emitError("unsupported audit option on a typed CKKS program");return signalPassFailure();}
+      if(failed(native::matvec::check(getOperation())))signalPassFailure();return;
+    }
     if (pass4::isFullSlotProduct(getOperation())) {
       if (b2iLocal || !noiseAudit.empty() || requireNoiseCert || precisionBits != 12) {
         getOperation().emitError("unsupported full-slot noise certificate request");return signalPassFailure();

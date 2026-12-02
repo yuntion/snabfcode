@@ -48,7 +48,10 @@ def FullSlotPlan : ModuleStage<"snabf-pass4-fullslot","Plan the two-half neighbo
 }
 def NativePlan : ModuleStage<"snabf-native-plan","Specialize the original native source and materialize its physical plan"> {
   let dependentDialects = [];
-  let options = [Option<"proposal","proposal","std::string","\"\"","Write the ordered integer security request and plan">];
+  let options = [Option<"proposal","proposal","std::string","\"\"","Write the ordered integer security request and plan">,
+    Option<"policy","policy","std::string","\"\"","Read a typed crypto parameter space">,
+    Option<"clientABI","client-abi","std::string","\"\"","Write the client packing ABI">,
+    Option<"sourceHandoff","source-handoff","std::string","\"\"","Internal dispatch receipt for the historical native importer">];
 }
 def Pass3Parameters : ModuleStage<"snabf-pass3", "Optimize and concretize RNS, scales and centered-prefix gadget sites"> {
   let options=[Option<"minScale","min-scale","int","36","Smallest default encoding exponent">, Option<"maxScale","max-scale","int","46","Largest default encoding exponent">,

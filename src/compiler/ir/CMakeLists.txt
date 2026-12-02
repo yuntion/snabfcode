@@ -105,6 +105,8 @@ target_link_libraries(snabf_native_arithmetic PUBLIC snabf_native_linear snabf_p
 add_library(snabf_native_product STATIC NativeProduct.cpp ../pass4/FullSlotProduct.cpp)
 target_sources(snabf_native_product PRIVATE NativeParameterRequest.cpp NativeLinearSiteAttrs.cpp)
 target_sources(snabf_native_product PRIVATE NativeLinearSiteProjection.cpp)
+target_sources(snabf_native_product PRIVATE NativeMatvecSource.cpp NativeMatvecPlan.cpp)
+target_link_libraries(snabf_native_product PUBLIC snabf_ckks_artifact snabf_encmatvec_plan)
 target_link_libraries(snabf_native_product PUBLIC snabf_ir)
 target_link_libraries(snabf_native_product PUBLIC snabf_parameter_space)
 target_link_libraries(snabf_native_product PUBLIC snabf_native_arithmetic snabf_fullslot snabf_planner)
