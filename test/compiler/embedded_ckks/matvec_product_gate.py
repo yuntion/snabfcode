@@ -13,6 +13,9 @@ from smoke import FAULT, exercise, file_sha, stage_loader, test_cases
 
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parents[2]
+sys.path.insert(0,str(HERE.parent/'encmatvec_noise'))
+from test_replay import serialize
+from replay import compare
 
 
 def execute(argv,cwd,*,env=None,preexec=None,rc=0):
@@ -41,7 +44,9 @@ def mutations(text):
             'fresh-sk-w':sub(fresh,'snabf.freshness = "fresh-sk"'),
             'fresh-sk-x':text[:last]+sub(fresh,'snabf.freshness = "fresh-sk"',text[last:]),
             'missing-contract':sub('snabf.enc_matvec =','snabf.forged_contract ='),
-            'wrong-layout-type':text.replace('"snabf.periodic_diagonals.v1"','"foreign"')}
+            'wrong-layout-type':text.replace('"snabf.periodic_diagonals.v1"','"foreign"'),
+            'unbound-security-modulus':re.sub(r'modulus = "[0-9]+"','modulus = "1"',text,count=1),
+            'below-target-attack':re.sub(r'dual_hybrid = [^ ,]+ : f64','dual_hybrid = 1.0 : f64',text,count=1)}
 
 
 def run(a):
@@ -53,6 +58,13 @@ def run(a):
     print('public compile once:',*argv,flush=True)
     artifact=product/'program.ckks.mlir';abi=product/'client_packing.json';src_sha=file_sha(source);abi_raw=abi.read_bytes()
     text=artifact.read_text();program_sha=file_sha(artifact);data=json.loads(abi_raw)
+    execute([opt,'--snabf-check-plan=noise-audit=actual-audit.json',artifact,'-o','audited.mlir'],out,env=env)
+    audit=json.loads((out/'actual-audit.json').read_bytes());assert audit['schema']=='snabf.checked-periodic-audit.v1'
+    request=serialize(audit['actual']);ledger=''.join('\t'.join(map(str,row))+'\n' for row in audit['rows'])
+    ledger+='RESULT\taccept\t'+audit['normalized_error']+'\t'+audit['diagnostic']+'\n'
+    (out/'actual.request').write_text(request);(out/'actual.ledger').write_text(ledger)
+    rows,verdict,normalized=compare(request,ledger);assert verdict=='accept' and len(rows)==29
+    print('Independent Fraction replay:',len(rows),'actual SSA rows; normalized_error=',normalized,flush=True)
     print('source',src_sha,'program',program_sha,'client_abi',file_sha(abi),flush=True)
     for name,count in [('ckks.mul ',7),('ckks.add ',6),('ckks.rotate ',6),('ckks.relinearize ',1),('ckks.rescale ',1)]:
         assert text.count(name)==count,(name,text.count(name),count)
@@ -80,6 +92,7 @@ def run(a):
         assert go.count(name)==count,(name,count)
     (out/'planned.go').write_bytes(go);neg=out/'negative';neg.mkdir();refusals={}
     for label,bad in mutations(text).items():
+        assert bad!=text,label
         probe=neg/(label+'.mlir');probe.write_text(bad);target=neg/(label+'.checked.mlir')
         chk=execute([opt,'--mlir-print-op-on-diagnostic=false','--snabf-check-plan',probe,'-o',target],neg,env=env,rc=1)
         assert not target.exists(),label

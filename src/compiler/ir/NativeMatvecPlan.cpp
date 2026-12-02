@@ -130,7 +130,22 @@ LogicalResult plan(ModuleOp m,StringRef spaceFile,StringRef client) {
   } catch(const std::exception &e){return m.emitError()<<"native matvec: "<<e.what();}
 }
 
-LogicalResult check(ModuleOp m) {
+static void writeAudit(StringRef file,const encnoise::Request &r) {
+  auto proof=encnoise::verify(r);need(proof.verdict==encnoise::Verdict::Accept,"cannot export an incomplete proof");
+  const char *names[]={"x","w","rotate","mul","add","relin","rescale"};llvm::json::Array ops,rows;
+  for(const auto &e:r.edges)ops.push_back(llvm::json::Array{names[int(e.op)],e.diagonal,e.degree,e.level,e.scale,array(e.inputs)});
+  for(const auto &z:proof.rows)rows.push_back(llvm::json::Array{z.index,z.degree,z.level,z.modulus,z.scale,z.ideal,z.error,
+    z.coeff,z.raw_coeff,z.inverse_coeff,z.fresh_pk,z.encoding,z.switch_error,z.rounding,z.left,z.right,z.cross,z.drift});
+  llvm::json::Object req{{"header",llvm::json::Array{r.n,r.rows,r.columns,r.period,r.log_scale,r.abs_w,r.abs_x,r.tolerance,
+    r.failure_bits,r.domain,r.w_domain,r.x_domain,r.w_fresh,r.x_fresh,r.model,int(r.schedule),r.sink}},
+    {"q",array(r.q)},{"p",array(r.p)},{"ds",array(r.diagonals)},{"edges",std::move(ops)}};
+  llvm::json::Object audit{{"schema","snabf.checked-periodic-audit.v1"},{"actual",std::move(req)},
+    {"rows",std::move(rows)},{"normalized_error",proof.normalized_error},{"diagnostic",proof.diagnostic}};
+  std::error_code ec;llvm::raw_fd_ostream out(file,ec,llvm::sys::fs::OF_None);need(!ec,"cannot open audit output");
+  out<<llvm::formatv("{0:2}\n",llvm::json::Value(std::move(audit)));out.flush();need(!out.has_error(),"cannot write audit");
+}
+
+LogicalResult check(ModuleOp m,StringRef auditFile) {
   try {
     auto p=m->getAttrOfType<ckks::SchemeParamAttr>("ckks.schemeParam");encnoise::Request r;
     if(failed(ckksartifact::checkInput(m,p,&r)))return failure();
@@ -140,6 +155,7 @@ LogicalResult check(ModuleOp m) {
     c.solution.q.assign(r.q.begin(),r.q.end());c.solution.p.assign(r.p.begin(),r.p.end());c.solution.scale=r.log_scale;
     c.capBits=int(d.getAs<IntegerAttr>("cap_bits").getInt());em::PinnedEstimator oracle(estimator());Builder b(m.getContext());
     auto actual=em::checkSecurity(c,oracle);if(securityAttr(b,actual)!=d.get("security"))return m.emitError("concrete security evidence mismatch");
+    if(!auditFile.empty())writeAudit(auditFile,r);
     return success();
   }catch(const std::exception &e){return m.emitError()<<"native matvec checker: "<<e.what();}
 }

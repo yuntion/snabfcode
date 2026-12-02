@@ -13,7 +13,7 @@ void registerDialects(mlir::DialectRegistry &);
 bool matchesSource(mlir::ModuleOp);
 mlir::FailureOr<Source> readSource(mlir::ModuleOp);
 mlir::LogicalResult plan(mlir::ModuleOp, llvm::StringRef spaceFile, llvm::StringRef clientFile);
-mlir::LogicalResult check(mlir::ModuleOp);
+mlir::LogicalResult check(mlir::ModuleOp, llvm::StringRef auditFile);
 mlir::LogicalResult dispatchSource(mlir::ModuleOp, llvm::StringRef policy, llvm::StringRef client,
                                    llvm::StringRef handoff);
 }

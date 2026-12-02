@@ -180,9 +180,9 @@ struct Checker : impl::CheckPlanBase<Checker> {
 #endif
   void runOnOperation() override {
     if(ckksartifact::isArtifact(getOperation())) {
-      if(!nativeSecurity.empty() || requireDown || !noiseAudit.empty() || b2iLocal || requireNoiseCert || precisionBits!=12) {
+      if(!nativeSecurity.empty() || requireDown || b2iLocal || requireNoiseCert || precisionBits!=12) {
         getOperation().emitError("unsupported audit option on a typed CKKS program");return signalPassFailure();}
-      if(failed(native::matvec::check(getOperation())))signalPassFailure();return;
+      if(failed(native::matvec::check(getOperation(),noiseAudit)))signalPassFailure();return;
     }
     if (pass4::isFullSlotProduct(getOperation())) {
       if (b2iLocal || !noiseAudit.empty() || requireNoiseCert || precisionBits != 12) {

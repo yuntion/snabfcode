@@ -185,12 +185,13 @@ void registerDialects(DialectRegistry &r) {
 }
 
 bool isArtifact(ModuleOp m) {
-  if (m->hasAttr(contract) || m->hasAttr("scheme.ckks") || m->hasAttr("ckks.schemeParam")) return true;
-  bool found=false;
-  m.walk([&](Operation *op) {
-    for(Type t:op->getResultTypes()) if(isa<lwe::LWECiphertextType>(t)) found=true;
-  });
-  return found;
+  if(m->hasAttr(contract))return true;
+  // Do not intercept unrelated legacy HEIR modules carrying scheme.ckks.
+  auto f=m.lookupSymbol<func::FuncOp>("eval");if(!f || f.getNumArguments()!=2)return false;
+  auto w=dyn_cast<RankedTensorType>(f.getFunctionType().getInput(0));
+  return w && isa<lwe::LWECiphertextType>(w.getElementType()) &&
+    (w.getEncoding()==StringAttr::get(m.getContext(),layout) ||
+     (m->hasAttr("snabf.ks_rns") && isa<lwe::LWECiphertextType>(f.getFunctionType().getInput(1))));
 }
 
 // Convert the *replayed* big.Float significand/exponent to a reduced rational
