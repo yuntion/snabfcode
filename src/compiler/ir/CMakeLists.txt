@@ -117,6 +117,8 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/../../../test/compiler/unified_parameter_transport.py" "$<TARGET_FILE:snabf-native-opt>")
   add_test(NAME NativeSiteProjectionNative COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/../../../test/compiler/native_linear_site_projection.py" "$<TARGET_FILE:snabf-native-opt>")
+  add_test(NAME NativeMatvecRegisteredSource COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../test/compiler/embedded_ckks/matvec_source_guards.py" "$<TARGET_FILE:snabf-native-opt>")
   if(TARGET snabf-opt)
   add_test(NAME NativeSiteProjectionFull COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/../../../test/compiler/native_linear_site_projection.py" "$<TARGET_FILE:snabf-opt>")

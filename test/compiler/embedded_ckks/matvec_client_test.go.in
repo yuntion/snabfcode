@@ -1,0 +1,146 @@
+package planned_test
+
+import (
+	"encoding/json"
+	"math/big"
+	"math/cmplx"
+	"os"
+	"slices"
+	"testing"
+
+	"github.com/tuneinsight/lattigo/v6/core/rlwe"
+	"github.com/tuneinsight/lattigo/v6/schemes/ckks"
+	planned "snabf.local/compiler/servereval"
+	"snabf.local/compiler/src/backend/ringswitch/epochs"
+)
+
+type clientABI struct {
+	Rows, Columns, Period, N, Slots int
+	D                               []int    `json:"diagonals"`
+	R                               []int    `json:"rotations"`
+	Keys                            []uint64 `json:"galois_keys"`
+	Q, P                            []uint64
+	LogScale                        int     `json:"log_scale"`
+	W                               float64 `json:"abs_w"`
+	X                               float64 `json:"abs_x"`
+	Tolerance                       float64
+}
+
+var _ func(rlwe.EvaluationKeySet, []*rlwe.Ciphertext, *rlwe.Ciphertext) *rlwe.Ciphertext = planned.Eval
+
+func TestAsymmetricMatrixCiphertexts(t *testing.T) {
+	raw, err := os.ReadFile("client_packing.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var abi clientABI
+	if err = json.Unmarshal(raw, &abi); err != nil {
+		t.Fatal(err)
+	}
+	if abi.Rows != 3 || abi.Columns != 5 || abi.Period != 8 || abi.Slots != abi.N/2 || abi.Slots%abi.Period != 0 ||
+		!slices.Equal(abi.D, []int{0, 1, 2, 3, 4, 6, 7}) || !slices.Equal(abi.R, abi.D[1:]) || len(abi.Keys) != len(abi.R) ||
+		!(abi.Tolerance > 0 && abi.Tolerance <= 0x1p-12) {
+		t.Fatal("bad client layout or requested tolerance", abi)
+	}
+	logN := 0
+	for 1<<logN < abi.N {
+		logN++
+	}
+	p, err := ckks.NewParametersFromLiteral(ckks.ParametersLiteral{LogN: logN, Q: abi.Q, P: abi.P, LogDefaultScale: abi.LogScale})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for j, d := range abi.R {
+		if abi.Keys[j] != p.GaloisElement(d) {
+			t.Fatal("incorrect evaluation key", j)
+		}
+	}
+	c, err := epochs.NewEncMatvecClient(p, abi.Rows, abi.Columns, abi.W, abi.X)
+	if err != nil {
+		t.Fatal(err)
+	}
+	matrices := [][][]float64{{{.5, -.25, .75, .125, -.5}, {-.375, .75, .0625, -.25, .875}, {.125, .25, -.625, .5, -.75}},
+		{{-.25, .875, .5, -.75, .375}, {.0625, -.3125, .625, .75, -.5}, {.8125, .25, -.75, .125, .5}}}
+	vectors := [][]float64{{.5, -.75, .25, .875, -.375}, {-.625, .3125, .75, -.5, .875}}
+	ratio := new(big.Rat).SetFrac(new(big.Int).Lsh(big.NewInt(1), uint(2*abi.LogScale)), new(big.Int).SetUint64(abi.Q[1]))
+	rounded := new(big.Float).SetPrec(128).SetMode(big.ToNearestEven).SetRat(ratio)
+	for wi, w := range matrices {
+		for xi, x := range vectors {
+			// Reference accepts original row-major tensors only; no period, offsets, slots or rotations.
+			ref := make([]float64, len(w))
+			for i, row := range w {
+				for j, v := range row {
+					ref[i] += v * x[j]
+				}
+			}
+			xt := make([]float64, abi.Period)
+			copy(xt, x)
+			wt := make([][]float64, len(abi.D))
+			for k, d := range abi.D {
+				wt[k] = make([]float64, abi.Period)
+				for i := range w {
+					col := (i + d) % abi.Period
+					if col < len(w[i]) {
+						wt[k][i] = w[i][col]
+					}
+				}
+			}
+			weights, cx, err := c.Encrypt(wt, xt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := planned.Eval(c.EvaluationKeys(), weights, cx)
+			if out.Degree() != 1 || out.Level() != 0 || out.Scale.Value.Cmp(rounded) != 0 {
+				t.Fatal("wrong result metadata")
+			}
+			got, err := c.Decode(out)
+			if err != nil || len(got) != abi.Slots {
+				t.Fatalf("decode: %v", err)
+			}
+			bad, pad := 0, 0
+			maxErr := 0.
+			for slot, z := range got {
+				i := slot % abi.Period
+				want := 0.
+				if i < len(ref) {
+					want = ref[i]
+				} else {
+					pad++
+				}
+				d := cmplx.Abs(z - complex(want, 0))
+				if !(d <= abi.Tolerance) {
+					bad++
+				}
+				maxErr = max(maxErr, d)
+			}
+			t.Logf("W%d x%d physical=%d padding=%d last_slot=%v max_abs_complex=%g tolerance=%g violations=%d level=%d degree=%d RN128=%s", wi, xi, len(got), pad, got[len(got)-1], maxErr, abi.Tolerance, bad, out.Level(), out.Degree(), out.Scale.Value.Text('x', -1))
+			if bad != 0 {
+				t.Fatal("oracle mismatch")
+			}
+			if wi == 0 && xi == 0 {
+				t.Run("RuntimeMissingGaloisKey", func(t *testing.T) {
+					rk, err := c.EvaluationKeys().GetRelinearizationKey()
+					if err != nil {
+						t.Fatal(err)
+					}
+					var keep []*rlwe.GaloisKey
+					for _, id := range abi.Keys[1:] {
+						k, err := c.EvaluationKeys().GetGaloisKey(id)
+						if err != nil {
+							t.Fatal(err)
+						}
+						keep = append(keep, k)
+					}
+					defer func() {
+						if why := recover(); why == nil {
+							t.Fatal("missing rotation key accepted")
+						} else {
+							t.Logf("runtime missing Galois key %d: %v", abi.Keys[0], why)
+						}
+					}()
+					planned.Eval(rlwe.NewMemEvaluationKeySet(rk, keep...), weights, cx)
+				})
+			}
+		}
+	}
+}
