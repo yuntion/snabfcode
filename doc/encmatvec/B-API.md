@@ -26,3 +26,13 @@ published header `B/src/src/compiler/ir/EncMatvecNoise.h` for the exact ABI.
   execution; repeated key or x uses get no independence discount.
 - Two ordered Q, singleton P, one domain; lazy or explicitly planned per-term. No
   truncation or cross-epoch conversion. Missing/unsupported is never a budget success.
+
+C's Go acceptance driver can use `epochs.NewEncMatvecClient(p, M, K, absW, absX)`
+from `snabf.local/compiler/src/backend/ringswitch/epochs` (client only). Call
+`cw,cx,err := client.Encrypt(weightTiles, xTile)` with either period-S slices or
+bitwise repeated full-slot arrays. It checks the real root table, distribution,
+shape, individual input bound and zero pad and owns the only PK encryptor.
+Use `Eval(client.EvaluationKeys(),cw,cx)` and `client.Decode(result)`; release
+only EVKs to the server. C owns packing from the original tensor/ABI. Public
+frontend and formal checker dispatch are automatic per `ENTRY-CONTRACT.md`.
+Neither the planner nor a verifier should accept an unrecognized model string.
