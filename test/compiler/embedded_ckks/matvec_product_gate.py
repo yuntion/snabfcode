@@ -94,7 +94,7 @@ def run(a):
     # client only. Use the repo's frozen mod/sum; no transitive package discovery from cwd.
     pkg=out/'module';pkg.mkdir();(pkg/'servereval').mkdir();(pkg/'oracle').mkdir()
     shutil.copyfile(ROOT/'go.mod',pkg/'go.mod');shutil.copyfile(ROOT/'go.sum',pkg/'go.sum');
-    shutil.copytree(ROOT/'src/backend/ringswitch',pkg/'src/backend/ringswitch');(pkg/'servereval/eval.go').write_bytes(go)
+    shutil.copytree(ROOT/'src/backend',pkg/'src/backend');(pkg/'servereval/eval.go').write_bytes(go)
     shutil.copyfile(HERE/'matvec_client_test.go.in',pkg/'oracle/matvec_test.go');(pkg/'oracle/client_packing.json').write_bytes(abi_raw)
     for cmd in [('go','build','-mod=readonly','./...'),('go','test','-mod=readonly','-count=1','-v','./...')]:
         r=execute(cmd,pkg,env=env);(out/(cmd[1]+'.log')).write_bytes(r.stdout+r.stderr)

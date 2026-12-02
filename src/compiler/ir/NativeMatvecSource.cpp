@@ -54,6 +54,24 @@ static bool isZero(ElementsAttr e) {
   return dense && dense.isSplat() && dense.getSplatValue<APFloat>().isZero();
 }
 
+static bool attrs(Operation *op,std::initializer_list<StringRef> allowed) {
+  return llvm::all_of(op->getAttrs(),[&](NamedAttribute a){return llvm::is_contained(allowed,a.getName().getValue());});
+}
+
+static bool scalarMatvec(linalg::MatvecOp op) {
+  auto *ctx=op.getContext();auto i=getAffineDimExpr(0,ctx),k=getAffineDimExpr(1,ctx);
+  auto l=cast<linalg::LinalgOp>(op.getOperation());
+  if(l.getIndexingMapsArray()!=SmallVector<AffineMap>{AffineMap::get(2,0,{i,k},ctx),AffineMap::get(2,0,k),AffineMap::get(2,0,i)} ||
+     l.getIteratorTypesArray()!=SmallVector<utils::IteratorType>{utils::IteratorType::parallel,utils::IteratorType::reduction} ||
+     !attrs(op,{"operandSegmentSizes","linalg.memoized_indexing_maps"}) || !op.getRegion().hasOneBlock())return false;
+  auto &b=op.getRegion().front();if(b.getNumArguments()!=3 || std::distance(b.begin(),b.end())!=3)return false;
+  auto mul=dyn_cast<arith::MulFOp>(b.front());auto add=dyn_cast<arith::AddFOp>(*b.front().getNextNode());auto y=dyn_cast<linalg::YieldOp>(b.back());
+  return mul && add && y && attrs(mul,{"fastmath"}) && attrs(add,{"fastmath"}) && attrs(y,{}) &&
+     mul.getFastmath()==arith::FastMathFlags::none && add.getFastmath()==arith::FastMathFlags::none &&
+     mul.getLhs()==b.getArgument(0) && mul.getRhs()==b.getArgument(1) &&
+     add.getLhs()==b.getArgument(2) && add.getRhs()==mul.getResult() && y.getNumOperands()==1 && y.getOperand(0)==add.getResult();
+}
+
 FailureOr<Source> readSource(ModuleOp m) {
   if (failed(verify(m)) || !m->getAttrs().empty() || !llvm::hasSingleElement(*m.getBody()))
     return m.emitError("expected one ordinary unadorned source function");
@@ -88,10 +106,8 @@ FailureOr<Source> readSource(ModuleOp m) {
   if (!mv || mv.getInputs().size()!=2 || mv.getInputs()[0]!=f.getArgument(0) ||
       mv.getInputs()[1]!=f.getArgument(1) || mv.getOutputs().size()!=1 || !ret->getAttrs().empty())
     return f.emitError("expected return of standard matvec(W,x,zero)");
-  // Named linalg ops may override indexing maps or have a noncanonical region in generic syntax.
-  OpBuilder probe(m.getContext()); Block temporary; probe.setInsertionPointToEnd(&temporary);
-  auto canonical=linalg::MatvecOp::create(probe,mv.getLoc(),mv.getResultTypes(),mv.getInputs(),mv.getOutputs());
-  if (!OperationEquivalence::isEquivalentTo(mv,canonical,OperationEquivalence::IgnoreLocations))
+  // Named ops in generic syntax may carry altered maps or scalar bodies.
+  if (!scalarMatvec(mv))
     return mv.emitError("noncanonical matvec attributes, indexing maps or arithmetic body");
   llvm::SmallPtrSet<Operation *,8> accepted{ret.getOperation(),mv.getOperation()};
   auto init=mv.getOutputs()[0];
@@ -102,13 +118,17 @@ FailureOr<Source> readSource(ModuleOp m) {
     auto empty=fill.getOutputs()[0].getDefiningOp<tensor::EmptyOp>();
     auto c=fill.getInputs()[0].getDefiningOp<arith::ConstantOp>();
     auto a=c ? dyn_cast<FloatAttr>(c.getValue()) : FloatAttr{};
-    auto canonicalFill=linalg::FillOp::create(probe,fill.getLoc(),fill.getResultTypes(),fill.getInputs(),fill.getOutputs());
+    auto l=cast<linalg::LinalgOp>(fill.getOperation());auto *ctx=m.getContext();auto i=getAffineDimExpr(0,ctx);
     if (!empty || empty.getNumOperands() || !c || !a || !a.getValue().isZero() ||
-        !OperationEquivalence::isEquivalentTo(fill,canonicalFill,OperationEquivalence::IgnoreLocations))
+        l.getIndexingMapsArray()!=SmallVector<AffineMap>{AffineMap::get(1,0,{},ctx),AffineMap::get(1,0,i)} ||
+        !attrs(fill,{"operandSegmentSizes","linalg.memoized_indexing_maps"}) || !fill.getRegion().hasOneBlock())
       return fill.emitError("outs must fill a new static tensor with zero");
+    auto &region=fill.getRegion().front();auto y=dyn_cast<linalg::YieldOp>(region.back());
+    if(region.getNumArguments()!=2 || !llvm::hasSingleElement(region) || !y || !attrs(y,{}) ||
+       y.getNumOperands()!=1 || y.getOperand(0)!=region.getArgument(0))return fill.emitError("fill must yield the input zero");
     accepted.insert(empty); accepted.insert(c); accepted.insert(fill);
   } else return mv.emitError("outs lacks a proven zero initializer");
-  for(auto &op:block) if(!accepted.contains(&op) || !op.getDiscardableAttrs().empty())
+  for(auto &op:block) if(!accepted.contains(&op) || (!isa<linalg::FillOp,linalg::MatvecOp>(op) && !op.getDiscardableAttrs().empty()))
     return op.emitError("extra operation or attributes outside source subset");
   return Source{uint32_t(w.getDimSize(0)),uint32_t(w.getDimSize(1)),
     f.getArgAttrOfType<StringAttr>(0,"snabf.key_domain"),f.getArgAttrOfType<FloatAttr>(0,"snabf.abs_bound"),

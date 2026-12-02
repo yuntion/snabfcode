@@ -1,6 +1,7 @@
 package planned_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"math/big"
 	"math/cmplx"
@@ -11,7 +12,7 @@ import (
 	"github.com/tuneinsight/lattigo/v6/core/rlwe"
 	"github.com/tuneinsight/lattigo/v6/schemes/ckks"
 	planned "snabf.local/compiler/servereval"
-	"snabf.local/compiler/src/backend/ringswitch/epochs"
+	"snabf.local/compiler/src/backend/packing"
 )
 
 type clientABI struct {
@@ -55,7 +56,7 @@ func TestAsymmetricMatrixCiphertexts(t *testing.T) {
 			t.Fatal("incorrect evaluation key", j)
 		}
 	}
-	c, err := epochs.NewEncMatvecClient(p, abi.Rows, abi.Columns, abi.W, abi.X)
+	c, err := packing.OpenPeriodicClient(bytes.NewReader(raw), "owner")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,19 +74,7 @@ func TestAsymmetricMatrixCiphertexts(t *testing.T) {
 					ref[i] += v * x[j]
 				}
 			}
-			xt := make([]float64, abi.Period)
-			copy(xt, x)
-			wt := make([][]float64, len(abi.D))
-			for k, d := range abi.D {
-				wt[k] = make([]float64, abi.Period)
-				for i := range w {
-					col := (i + d) % abi.Period
-					if col < len(w[i]) {
-						wt[k][i] = w[i][col]
-					}
-				}
-			}
-			weights, cx, err := c.Encrypt(wt, xt)
+			weights, cx, err := c.Encrypt(w, x)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -202,6 +202,32 @@ static std::string rational(const Metadata &s) {
   return v.get_str();
 }
 
+// Structural replay of the three integer-bound estimate records. Only the
+// compiler-side checker re-runs the estimator; this consumer has no oracle.
+static bool boundSecurity(DictionaryAttr d, const ir::CryptoParameterSpace &space,
+                          ckks::SchemeParamAttr p, int cap, uint64_t n) {
+  if(!d || d.size()!=11 || d.getAs<StringAttr>("pin")!="ae45d740ceb138af87a4f92edc592a0ab0d4f43f" ||
+     d.getAs<StringAttr>("model")!="LWE.estimate.rough/classical ADPS16; GSA uSVP, dual_hybrid" ||
+     d.getAs<StringAttr>("secret")!="iid uniform ternary" || d.getAs<StringAttr>("samples")!="unbounded" ||
+     d.getAs<StringAttr>("error")!="discrete Gaussian sigma=3.2 (estimator model for bounded sampler)" ||
+     d.get("ordered_q")!=p.getQ() || d.get("ordered_p")!=p.getP() || cap<=0 || cap>512)return false;
+  auto target=d.getAs<FloatAttr>("target");if(!target || !target.getType().isF64() || target.getValueAsDouble()!=space.security_target_bits)return false;
+  mpz_class Q=1,P=1,env=mpz_class(1)<<cap;
+  for(auto q:p.getQ().asArrayRef())Q*=q;
+  for(auto v:p.getP().asArrayRef())P*=v;
+  if(Q*P>=env || p.getP().size()!=1 || llvm::any_of(p.getQ().asArrayRef(),[&](auto q){return P<(mpz_class(q)<<2);}))return false;
+  auto entry=[&](StringRef k,const mpz_class &mod) {
+    auto sub=d.getAs<DictionaryAttr>(k);if(!sub || sub.size()!=3)return false;
+    auto ring=sub.getAs<IntegerAttr>("n");auto attacks=sub.getAs<DictionaryAttr>("attacks");
+    if(!ring || !ring.getType().isSignlessInteger(64) || ring.getInt()!=int64_t(n) ||
+       sub.getAs<StringAttr>("modulus")!=mod.get_str() || !attacks || attacks.size()!=2)return false;
+    for(auto algorithm:{"usvp","dual_hybrid"}){auto v=attacks.getAs<FloatAttr>(algorithm);if(!v || !v.getType().isF64() ||
+       !v.getValue().isFinite() || v.getValueAsDouble()<space.security_target_bits)return false;}
+    return true;
+  };
+  return entry("envelope",env) && entry("q",Q) && entry("qp",Q*P);
+}
+
 LogicalResult checkInput(ModuleOp m, ckks::SchemeParamAttr p, encnoise::Request *reconstructed) {
   if (!only(m->getDiscardableAttrs(), {"scheme.ckks", "ckks.schemeParam", "snabf.ks_rns", "snabf.key_domain", contract}) ||
       !p || !m->getAttrOfType<UnitAttr>("scheme.ckks") ||
@@ -278,7 +304,8 @@ LogicalResult checkInput(ModuleOp m, ckks::SchemeParamAttr p, encnoise::Request 
     ledger.model=model.str(); ledger.tolerance=real("tolerance");ledger.failure_bits=real("failure_bits");
     try {
       auto space=readPolicy(spec.getAs<DictionaryAttr>("policy"));space.requireRingAlpha(n,ledger.p.size());
-      if(ledger.tolerance!=space.precisionTolerance() || ledger.failure_bits!=space.failure_budget_bits ||
+      if(!boundSecurity(spec.getAs<DictionaryAttr>("security"),space,p,positive("cap_bits"),n) ||
+         ledger.tolerance!=space.precisionTolerance() || ledger.failure_bits!=space.failure_budget_bits ||
          !llvm::all_of(qp,[&](auto z){return space.admitsConcretePrimeWidth(z);})) return m.emitError("artifact outside declared policy");
     } catch(const std::exception &e){return m.emitError()<<e.what();}
     ledger.schedule=schedule=="lazy"?encnoise::Schedule::Lazy:encnoise::Schedule::PerTerm;
