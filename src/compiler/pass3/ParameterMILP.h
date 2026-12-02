@@ -1,11 +1,17 @@
 #pragma once
 #include "GadgetNoiseContract.h"
+#include <functional>
 #include <iosfwd>
 #include <map>
 #include <optional>
 #include <utility>
 namespace snabf::pass3 {
 Solution optimize(const Graph &, const Options &);
+// Same enumeration, MILP, integer instantiation and replay as optimize().
+// Stop at the first concrete candidate passing additional consumer obligations.
+// Empty means finite search exhausted, not a proof about the circuit.
+using Admission = std::function<bool(const Solution &)>;
+std::optional<Solution> firstAdmitted(const Graph &, const Options &, const Admission &);
 // One level-zero edge's actual pre-solve base-width term, not a concrete Q.
 double baseWidthLower(const Graph &, int edge, int defaultScale, double guard);
 // Trace-only IR inputs discarded by absolute-value propagation. An arbitrary

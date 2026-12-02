@@ -727,7 +727,8 @@ BoundaryProjection projectBoundaryCut(const Graph &g, const Options &o, const Bo
 namespace {
 std::optional<Solution> search(const Graph &g, const Options &o, std::ostream *out,
                                const IRMagnitudeOrigins *origins,
-                               const std::vector<SourceCutBound> &bounds = {}, SourceCutStats *stats = nullptr) {
+                               const std::vector<SourceCutBound> &bounds = {}, SourceCutStats *stats = nullptr,
+                               const Admission *admit = nullptr) {
   validate(g, o);
   std::optional<Solution> best;
   if(o.costProfile) {
@@ -741,6 +742,7 @@ std::optional<Solution> search(const Graph &g, const Options &o, std::ostream *o
       covered=true;
       for(int d=o.minScale;d<=o.maxScale;++d) {
         auto s=fixed(g,o,d,b.p.size(),out,origins,&b,bounds,stats);
+        if (admit && s) { if ((*admit)(*s)) return s; continue; }
         if(s && (!best || s->objective<best->objective-1e-8)) best=std::move(s);
       }
     }
@@ -752,6 +754,7 @@ std::optional<Solution> search(const Graph &g, const Options &o, std::ostream *o
   for (int alpha=1; alpha<=4; ++alpha) if(o.admits(alpha))
   for (int d = o.minScale; d <= o.maxScale; ++d) {
     auto s = fixed(g, o, d, alpha, out, origins,nullptr,bounds,stats);
+    if (admit && s) { if ((*admit)(*s)) return s; continue; }
     if (s && (!best || s->objective < best->objective - 1e-8))
       best = std::move(s);
   }
@@ -778,6 +781,10 @@ std::ostream *rejectionTraceStream() {
 }
 Solution optimize(const Graph &g, const Options &o) {
   return requireSource(search(g, o, rejectionTraceStream(), nullptr));
+}
+std::optional<Solution> firstAdmitted(const Graph &g, const Options &o, const Admission &admit) {
+  if (!admit) throw std::invalid_argument("missing Pass 3 admission predicate");
+  return search(g, o, rejectionTraceStream(), nullptr, {}, nullptr, &admit);
 }
 std::optional<Solution> optimizeForCuts(const Graph &g, const Options &o,
                                       const std::vector<SourceCutBound> &bounds, SourceCutStats &stats) {
