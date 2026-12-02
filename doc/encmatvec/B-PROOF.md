@@ -136,3 +136,11 @@ It also exercises high-P ModUp at the decision boundary, noncanonical exact
 metadata and input/model substitution. No observed number feeds the formulas.
 These tests use a concrete SDK instance, not a substitute for an automatically
 planned artifact or for the formal checker/backend isolation tests.
+
+With `B_SELECTED_LOG` and `B_SELECTED_SHA256` set, also replay the three actual
+selections in A's published log (two independently selected requests; the
+per-term third is a deliberately forced comparison). Verify the file digest,
+ordered integer Q and QP products, every A row's op and six exposed fields,
+and the exact normalized value against the B replay. Execute each of those
+physical instances with four real input combinations and compare all coefficients
+to their ledger. A's log projection is not the registered MLIR operand graph.

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"math/bits"
 	"math/cmplx"
 	"os"
 	"path/filepath"
@@ -69,9 +70,48 @@ func encTestRead(t *testing.T, name string) []encTestEntry {
 }
 
 func TestEncMatvecLive(t *testing.T) {
+	for _, schedule := range []string{"lazy", "perterm"} {
+		t.Run(schedule, func(t *testing.T) { encLiveTrace(t, encTestLiteral(), schedule, schedule, 1, 1, 1.0/4096) })
+	}
+}
+
+// Test input only: when requested, execute the physical integers cross-checked
+// against the actual A selection log. Neither production Eval nor a planner
+// reads this transport.
+func TestEncMatvecSelected(t *testing.T) {
+	if os.Getenv("B_ENCMATVEC_SELECTED") != "1" {
+		t.Skip("no A-selected receipts requested")
+	}
+	for _, tag := range []string{"a-default", "a-custom", "a-test-forced-per-term"} {
+		t.Run(tag, func(t *testing.T) {
+			dir := os.Getenv("B_ENCMATVEC_LEDGER_DIR")
+			if dir == "" {
+				t.Fatal("missing selected ledger directory")
+			}
+			data, err := os.ReadFile(filepath.Join(dir, tag+".request"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := strings.NewReader(string(data))
+			var n, m, k, s, d, sched, sink, nq, np int
+			var bw, bx, tol, fail float64
+			var dom, wd, xd, wf, xf, model string
+			var q0, q1, P uint64
+			_, err = fmt.Fscan(r, &n, &m, &k, &s, &d, &bw, &bx, &tol, &fail, &dom, &wd, &xd, &wf, &xf, &model, &sched, &sink, &nq, &q0, &q1, &np, &P)
+			if err != nil || m != 3 || k != 5 || s != 8 || n <= 0 || n&(n-1) != 0 || nq != 2 || np != 1 || sched < 0 || sched > 1 || dom != wd || dom != xd || wf != "fresh-pk" || xf != "fresh-pk" {
+				t.Fatal("incompatible test request")
+			}
+			params := ckks.ParametersLiteral{LogN: bits.Len(uint(n)) - 1, Q: []uint64{q0, q1}, P: []uint64{P}, LogDefaultScale: d}
+			encLiveTrace(t, params, []string{"lazy", "perterm"}[sched], tag, bw, bx, tol)
+		})
+	}
+}
+
+func encLiveTrace(t *testing.T, lit ckks.ParametersLiteral, name, ledgerName string, bw, bx, tol float64) {
+	t.Helper()
 	const m, k, s = 3, 5, 8
-	p := encTestParams(t, encTestLiteral())
-	c, err := NewEncMatvecClient(p, m, k, 1, 1)
+	p := encTestParams(t, lit)
+	c, err := NewEncMatvecClient(p, m, k, bw, bx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,153 +125,149 @@ func TestEncMatvecLive(t *testing.T) {
 	for variant := range w {
 		for i := range w[variant] {
 			for j := range w[variant][i] {
-				w[variant][i][j] = float64((i*5+j*3+variant*(7-i)+2)%17-8) / 8
+				w[variant][i][j] = bw * float64((i*5+j*3+variant*(7-i)+2)%17-8) / 8
 			}
 		}
 	}
 	for variant := range x {
 		for j := range x[variant] {
-			x[variant][j] = float64((4*j+7*variant+3)%17-8) / 8
+			x[variant][j] = bx * float64((4*j+7*variant+3)%17-8) / 8
 		}
 	}
-	for _, name := range []string{"lazy", "perterm"} {
-		t.Run(name, func(t *testing.T) {
-			ledger := encTestRead(t, name)
-			totalCenters, allSlots := 0, 0
-			var worst float64
-			for vi := range w {
-				for vj := range x {
-					var gold [m]float64
-					for i := range gold {
-						for j := 0; j < k; j++ {
-							gold[i] += w[vi][i][j] * x[vj][j]
-						}
-					}
-					weights := make([][]float64, len(offsets))
-					for j, h := range offsets {
-						weights[j] = make([]float64, s)
-						for i := 0; i < m; i++ {
-							col := (i + h) % s
-							if col < k {
-								weights[j][i] = w[vi][i][col]
-							}
-						}
-					}
-					xv := make([]float64, s)
-					copy(xv, x[vj][:])
-					ws, cx, err := c.Encrypt(weights, xv)
-					if err != nil {
-						t.Fatal(err)
-					}
-					at := 0
-					visit := func(ct *rlwe.Ciphertext, degree, level int, scale rlwe.Scale) {
-						t.Helper()
-						v, _ := ct.Scale.Value.Rat(nil)
-						expected, _ := scale.Value.Rat(nil)
-						if ct.Degree() != degree || ct.Level() != level || v.Cmp(expected) != 0 || !ct.IsNTT || ct.IsMontgomery || !ct.IsBatched || ct.Slots() != p.MaxSlots() {
-							t.Fatalf("SSA %d: actual metadata mismatch", at)
-						}
-						if ledger != nil {
-							if at >= len(ledger) {
-								t.Fatal("missing physical row")
-							}
-							r := ledger[at]
-							rq := p.RingQ().AtLevel(level)
-							if r.degree != degree || r.level != level || r.modulus != rq.ModulusAtLevel[level].String() || r.scale != v.RatString() {
-								t.Fatalf("SSA %d: receipt not for this SDK value", at)
-							}
-							pt := c.decryptor.DecryptNew(ct)
-							coeff := rq.NewPoly()
-							rq.INTT(pt.Value, coeff)
-							integers := make([]*big.Int, p.N())
-							for i := range integers {
-								integers[i] = new(big.Int)
-							}
-							rq.PolyToBigintCentered(coeff, 1, integers)
-							for j, x := range integers {
-								if x.Abs(x).Cmp(r.coeff) > 0 {
-									t.Fatalf("decryption integer exceeds bound at SSA %d coefficient %d", at, j)
-								}
-							}
-							totalCenters += len(integers)
-						}
-						at++
-					}
-					get := func(ct *rlwe.Ciphertext, err error) *rlwe.Ciphertext {
-						t.Helper()
-						if err != nil {
-							t.Fatal(err)
-						}
-						return ct
-					}
-					reduce := func(z *rlwe.Ciphertext) *rlwe.Ciphertext {
-						a := get(e.RelinearizeNew(z))
-						visit(a, 1, 1, product)
-						r := ckks.NewCiphertext(p, 1, 0)
-						if err := e.Rescale(a, r); err != nil {
-							t.Fatal(err)
-						}
-						visit(r, 1, 0, final)
-						return r
-					}
-					visit(cx, 1, 1, delta)
-					for _, v := range ws {
-						visit(v, 1, 1, delta)
-					}
-					var acc *rlwe.Ciphertext
-					for j, h := range offsets {
-						b := cx
-						if h != 0 {
-							b = get(e.RotateNew(cx, h))
-							visit(b, 1, 1, delta)
-						}
-						z := get(e.MulNew(ws[j], b))
-						visit(z, 2, 1, product)
-						if name == "perterm" {
-							z = reduce(z)
-						}
-						if acc == nil {
-							acc = z
-						} else {
-							acc = get(e.AddNew(acc, z))
-							if name == "lazy" {
-								visit(acc, 2, 1, product)
-							} else {
-								visit(acc, 1, 0, final)
-							}
-						}
-					}
-					if name == "lazy" {
-						acc = reduce(acc)
-					}
-					want := 29
-					if name == "perterm" {
-						want = 41
-					}
-					if at != want || ledger != nil && at != len(ledger) {
-						t.Fatal("physical trace length")
-					}
-					vals, err := c.Decode(acc)
-					if err != nil {
-						t.Fatal(err)
-					}
-					for j, got := range vals {
-						var expected float64
-						if u := j % s; u < m {
-							expected = gold[u]
-						}
-						d := cmplx.Abs(got - complex(expected, 0))
-						if !(d <= 1.0/4096) {
-							t.Fatalf("W%d x%d physical slot %d error %g", vi, vj, j, d)
-						}
-						worst = math.Max(worst, d)
-					}
-					allSlots += len(vals)
+	ledger := encTestRead(t, ledgerName)
+	totalCenters, allSlots := 0, 0
+	var worst float64
+	for vi := range w {
+		for vj := range x {
+			var gold [m]float64
+			for i := range gold {
+				for j := 0; j < k; j++ {
+					gold[i] += w[vi][i][j] * x[vj][j]
 				}
 			}
-			t.Logf("2W x 2x; decoded slots=%d max complex error=%.9g, zero over 2^-12; checked centered integers=%d", allSlots, worst, totalCenters)
-		})
+			weights := make([][]float64, len(offsets))
+			for j, h := range offsets {
+				weights[j] = make([]float64, s)
+				for i := 0; i < m; i++ {
+					col := (i + h) % s
+					if col < k {
+						weights[j][i] = w[vi][i][col]
+					}
+				}
+			}
+			xv := make([]float64, s)
+			copy(xv, x[vj][:])
+			ws, cx, err := c.Encrypt(weights, xv)
+			if err != nil {
+				t.Fatal(err)
+			}
+			at := 0
+			visit := func(ct *rlwe.Ciphertext, degree, level int, scale rlwe.Scale) {
+				t.Helper()
+				v, _ := ct.Scale.Value.Rat(nil)
+				expected, _ := scale.Value.Rat(nil)
+				if ct.Degree() != degree || ct.Level() != level || v.Cmp(expected) != 0 || !ct.IsNTT || ct.IsMontgomery || !ct.IsBatched || ct.Slots() != p.MaxSlots() {
+					t.Fatalf("SSA %d: actual metadata mismatch", at)
+				}
+				if ledger != nil {
+					if at >= len(ledger) {
+						t.Fatal("missing physical row")
+					}
+					r := ledger[at]
+					rq := p.RingQ().AtLevel(level)
+					if r.degree != degree || r.level != level || r.modulus != rq.ModulusAtLevel[level].String() || r.scale != v.RatString() {
+						t.Fatalf("SSA %d: receipt not for this SDK value", at)
+					}
+					pt := c.decryptor.DecryptNew(ct)
+					coeff := rq.NewPoly()
+					rq.INTT(pt.Value, coeff)
+					integers := make([]*big.Int, p.N())
+					for i := range integers {
+						integers[i] = new(big.Int)
+					}
+					rq.PolyToBigintCentered(coeff, 1, integers)
+					for j, x := range integers {
+						if x.Abs(x).Cmp(r.coeff) > 0 {
+							t.Fatalf("decryption integer exceeds bound at SSA %d coefficient %d", at, j)
+						}
+					}
+					totalCenters += len(integers)
+				}
+				at++
+			}
+			get := func(ct *rlwe.Ciphertext, err error) *rlwe.Ciphertext {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+				return ct
+			}
+			reduce := func(z *rlwe.Ciphertext) *rlwe.Ciphertext {
+				a := get(e.RelinearizeNew(z))
+				visit(a, 1, 1, product)
+				r := ckks.NewCiphertext(p, 1, 0)
+				if err := e.Rescale(a, r); err != nil {
+					t.Fatal(err)
+				}
+				visit(r, 1, 0, final)
+				return r
+			}
+			visit(cx, 1, 1, delta)
+			for _, v := range ws {
+				visit(v, 1, 1, delta)
+			}
+			var acc *rlwe.Ciphertext
+			for j, h := range offsets {
+				b := cx
+				if h != 0 {
+					b = get(e.RotateNew(cx, h))
+					visit(b, 1, 1, delta)
+				}
+				z := get(e.MulNew(ws[j], b))
+				visit(z, 2, 1, product)
+				if name == "perterm" {
+					z = reduce(z)
+				}
+				if acc == nil {
+					acc = z
+				} else {
+					acc = get(e.AddNew(acc, z))
+					if name == "lazy" {
+						visit(acc, 2, 1, product)
+					} else {
+						visit(acc, 1, 0, final)
+					}
+				}
+			}
+			if name == "lazy" {
+				acc = reduce(acc)
+			}
+			want := 29
+			if name == "perterm" {
+				want = 41
+			}
+			if at != want || ledger != nil && at != len(ledger) {
+				t.Fatal("physical trace length")
+			}
+			vals, err := c.Decode(acc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for j, got := range vals {
+				var expected float64
+				if u := j % s; u < m {
+					expected = gold[u]
+				}
+				d := cmplx.Abs(got - complex(expected, 0))
+				if !(d <= tol) {
+					t.Fatalf("W%d x%d physical slot %d error %g", vi, vj, j, d)
+				}
+				worst = math.Max(worst, d)
+			}
+			allSlots += len(vals)
+		}
 	}
+	t.Logf("2W x 2x; decoded slots=%d max complex error=%.9g, zero over %.12g; checked centered integers=%d", allSlots, worst, tol, totalCenters)
 }
 
 func TestEncMatvecClientRejects(t *testing.T) {

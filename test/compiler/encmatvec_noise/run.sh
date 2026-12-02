@@ -22,6 +22,16 @@ common=(-std=c++20 -Wall -Wextra -Werror -Isrc/compiler test/compiler/encmatvec_
 python3 test/compiler/encmatvec_noise/test_replay.py "$out/probe" --evidence "$out" | tee "$out/replay.log"
 "$cxx" -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie "${common[@]}" -o "$out/probe-san"
 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 python3 test/compiler/encmatvec_noise/test_replay.py "$out/probe-san" | tee "$out/sanitizer.log"
+unset B_ENCMATVEC_SELECTED
+if [[ -n ${B_SELECTED_LOG:-} ]]; then
+  digest=${B_SELECTED_SHA256:?supply expected upstream A log digest}
+  sha256sum "$B_SELECTED_LOG" > "$out/upstream.log"
+  python3 test/compiler/encmatvec_noise/replay_selection.py "$B_SELECTED_LOG" "$digest" "$out/probe" "$out" | tee "$out/selection.log"
+  mkdir "$out/san-selection"
+  ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 python3 test/compiler/encmatvec_noise/replay_selection.py "$B_SELECTED_LOG" "$digest" "$out/probe-san" "$out/san-selection" > "$out/selection-san.log"
+  for file in "$out"/san-selection/*; do cmp "$file" "$out/$(basename "$file")"; done
+  export B_ENCMATVEC_SELECTED=1
+fi
 "$go" test -mod=readonly ./src/backend/ringswitch/epochs -count=1 -v > "$out/epochs.log" 2>&1 || { tail -60 "$out/epochs.log"; exit 1; }
 grep -E 'TestEncMatvec|decoded slots|near-cut residues|^PASS$|^ok[[:space:]]' "$out/epochs.log"
 test -z "$(git status --porcelain --untracked-files=all)"
