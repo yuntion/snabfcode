@@ -1,0 +1,773 @@
+{
+  "commit": "368d0b17ee5dfc26e5da2fb417c63e368cff8ab7",
+  "files": [
+    {
+      "upstream": "LICENSE",
+      "file": "LICENSE",
+      "upstream_sha256": "d4be03bae3734d1e67fd1ecac2c9a01213bfd1340d1e735a261c6757d2bf6a89",
+      "sha256": "d4be03bae3734d1e67fd1ecac2c9a01213bfd1340d1e735a261c6757d2bf6a89"
+    },
+    {
+      "upstream": "lib/Dialect/CKKS/IR/CKKSAttributes.cpp",
+      "file": "lib/Dialect/CKKS/IR/CKKSAttributes.cpp",
+      "upstream_sha256": "fdde4166a0925226032201e0a26701a4efba2982c102734b0f4200bef6d831df",
+      "sha256": "f5995b457bd8c63897405d9108215f2e0d434e48775f21f50bc16300dbcf5c4b"
+    },
+    {
+      "upstream": "lib/Dialect/CKKS/IR/CKKSAttributes.h",
+      "file": "lib/Dialect/CKKS/IR/CKKSAttributes.h",
+      "upstream_sha256": "83f8da2381a3b4ae3e08506229593b939d894f838c0253ac238cd3d83d39c89d",
+      "sha256": "fec0802cc59218dfec4f75f56753a3b6e04d0bcc63ad909d49190306d162c7e5"
+    },
+    {
+      "upstream": "lib/Dialect/CKKS/IR/CKKSAttributes.td",
+      "file": "lib/Dialect/CKKS/IR/CKKSAttributes.td",
+      "upstream_sha256": "27c78d62f8db1c7748416886287213e2cbf1dbee72f63bbfbc1020fd9ce583be",
+      "sha256": "27c78d62f8db1c7748416886287213e2cbf1dbee72f63bbfbc1020fd9ce583be"
+    },
+    {
+      "upstream": "lib/Dialect/CKKS/IR/CKKSDialect.cpp",
+      "file": "lib/Dialect/CKKS/IR/CKKSDialect.cpp",
+      "upstream_sha256": "07e0b7e256e80eda54e7e2aed5c895388864fa91696e76c901179e436f14ad06",
+      "sha256": "3dc4d56eedd7bc4b2ec7c814b8c3ae736aacd6188d941cc6e2c28032ce149085"
+    },
+    {
+      "upstream": "lib/Dialect/CKKS/IR/CKKSDialect.h",
+      "file": "lib/Dialect/CKKS/IR/CKKSDialect.h",
+      "upstream_sha256": "b71f504b3aa6ec3d09b7bd7e10576b44f8ee491315cb0ad0a6dbdd03f109c326",
+      "sha256": "ea8dcd0e03b38a0350c658ce7be6c97bf4087dda23b6a8034076389accbc80e3"
+    },
+    {
+      "upstream": "lib/Dialect/CKKS/IR/CKKSDialect.td",
+      "file": "lib/Dialect/CKKS/IR/CKKSDialect.td",
+      "upstream_sha256": "1787d3d470446b5be7386f037e1b6cfab86b61816cbc5a9ce7e0b4b3bb64919e",
+      "sha256": "1787d3d470446b5be7386f037e1b6cfab86b61816cbc5a9ce7e0b4b3bb64919e"
+    },
+    {
+      "upstream": "lib/Dialect/CKKS/IR/CKKSEnums.cpp",
+      "file": "lib/Dialect/CKKS/IR/CKKSEnums.cpp",
+      "upstream_sha256": "ac423503481973181488877aad528e3c1d1f7ca2d54b930c5cf4eb06f2f579c7",
+      "sha256": "4fb4637102bb559b404db435c1f558d3ea5a280d099e779b2569d6ac8aa820ca"
+    },
+    {
+      "upstream": "lib/Dialect/CKKS/IR/CKKSEnums.h",
+      "file": "lib/Dialect/CKKS/IR/CKKSEnums.h",
+      "upstream_sha256": "6a79f0265f9749cb374e16ab4db103b0ca665bc3fed6e2f5e64b22228baa0f9f",
+      "sha256": "f0690e8d33c91b4191d04813b2607e391aa0f2ea2224b3c930b1c39fed437dc8"
+    },
+    {
+      "upstream": "lib/Dialect/CKKS/IR/CKKSEnums.td",
+      "file": "lib/Dialect/CKKS/IR/CKKSEnums.td",
+      "upstream_sha256": "4dc2fac247b51af5ac8d0d5f9127ec41be5ef4cc020d57843dcb52e36260bded",
+      "sha256": "4dc2fac247b51af5ac8d0d5f9127ec41be5ef4cc020d57843dcb52e36260bded"
+    },
+    {
+      "upstream": "lib/Dialect/CKKS/IR/CKKSOps.cpp",
+      "file": "lib/Dialect/CKKS/IR/CKKSOps.cpp",
+      "upstream_sha256": "7c4bb8db4f40ae7dc3565c701b0370d34b0434c7277c309edf91acaf12b02772",
+      "sha256": "77393833bf111dfbcd94854bdb5dd55ce2d9af4369a78e42a5383a5927e5f7c6"
+    },
+    {
+      "upstream": "lib/Dialect/CKKS/IR/CKKSOps.h",
+      "file": "lib/Dialect/CKKS/IR/CKKSOps.h",
+      "upstream_sha256": "9e61e0873b81c5b6837d866ca0790839d3e8d4a766dda7cd130c0f0539a68873",
+      "sha256": "fc8413ea5df06dba4d396af4135b19b7154ace941e700e5b8138385a5add29e2"
+    },
+    {
+      "upstream": "lib/Dialect/CKKS/IR/CKKSOps.td",
+      "file": "lib/Dialect/CKKS/IR/CKKSOps.td",
+      "upstream_sha256": "cf95607d7c90ba80d45b2f5b939049e1ccbc70e66fc2359c8e792244c0b5eae5",
+      "sha256": "cf95607d7c90ba80d45b2f5b939049e1ccbc70e66fc2359c8e792244c0b5eae5"
+    },
+    {
+      "upstream": "lib/Dialect/CKKS/Transforms/CKKSToLWE.cpp",
+      "file": "lib/Dialect/CKKS/Transforms/CKKSToLWE.cpp",
+      "upstream_sha256": "0dd6292e5b3428ebe24cb2ec851e0b2a71d5707d8f6e8701b11d842596e12c5a",
+      "sha256": "d89dd6bbb5a08edb0d77f71bb59cf4c7a32a528b61d524ce0d35cf62ede30643"
+    },
+    {
+      "upstream": "lib/Dialect/CKKS/Transforms/CKKSToLWE.h",
+      "file": "lib/Dialect/CKKS/Transforms/CKKSToLWE.h",
+      "upstream_sha256": "116e4c1a99761fee1d8acdedd71d86b1ea83c427cf6c27adae0993d099406243",
+      "sha256": "81c223b4e005b6aa9d551e545e8ea255c72fb2a312d5363d38af99f4bc70240e"
+    },
+    {
+      "upstream": "lib/Dialect/CKKS/Transforms/Passes.td",
+      "file": "lib/Dialect/CKKS/Transforms/Passes.td",
+      "upstream_sha256": "7421b9b0a7393537e70c8d88bd5367e69b371f0242163880dd5e6f71d4a6c7d0",
+      "sha256": "bccec6bf31bd4fc1858a2741f81b9d4552a246a83d96ddc3e61c6ad9cc3dc351"
+    },
+    {
+      "upstream": "lib/Dialect/HEIRInterfaces.cpp",
+      "file": "lib/Dialect/HEIRInterfaces.cpp",
+      "upstream_sha256": "cc223249d53a26658029fd91a43ee182056d91d070e697ee627e7d78f8d05dad",
+      "sha256": "4ac5a9b36b31e2369b7270a8eda34e3653058b16fc97c82b6c4b334056b4b2f9"
+    },
+    {
+      "upstream": "lib/Dialect/HEIRInterfaces.h",
+      "file": "lib/Dialect/HEIRInterfaces.h",
+      "upstream_sha256": "c1aa2a9685b77fb497538bd55e9104532914bc9bb54adaddc6a69d95c660b0c9",
+      "sha256": "750a3a6598d19a7befdcb50b69d9eb0157cadf06193e1c10151b67c9721b34bc"
+    },
+    {
+      "upstream": "lib/Dialect/HEIRInterfaces.td",
+      "file": "lib/Dialect/HEIRInterfaces.td",
+      "upstream_sha256": "02c0d97e38fc75ff30091ac571342c05f2562454ae33fea4a3b0cc00a6eafa90",
+      "sha256": "02c0d97e38fc75ff30091ac571342c05f2562454ae33fea4a3b0cc00a6eafa90"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/Conversions/LWEToLattigo/LWEToLattigo.cpp",
+      "file": "lib/Dialect/LWE/Conversions/LWEToLattigo/LWEToLattigo.cpp",
+      "upstream_sha256": "9696beaff1d028c6fecf555003e83894f2c2e20e6386f9ea695746e6c13fa8fe",
+      "sha256": "b2ce7db0d351f25683178f076347752551f3130aeff0810eb4eb2ea2424756d0"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/Conversions/LWEToLattigo/LWEToLattigo.h",
+      "file": "lib/Dialect/LWE/Conversions/LWEToLattigo/LWEToLattigo.h",
+      "upstream_sha256": "7be970e1eb2322dabafb6ff575a3a3c6aa5004f07bf973b8805e1b1c6f0ec1d3",
+      "sha256": "0ca81b16eaa4db4cbc7bc059ae40e9cbaa3f123f30b2b140357d76507ef5d137"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/Conversions/LWEToLattigo/LWEToLattigo.td",
+      "file": "lib/Dialect/LWE/Conversions/LWEToLattigo/LWEToLattigo.td",
+      "upstream_sha256": "169e245801c852f13abe0d17fd0d46c0d25aa0bce5354d9f05bc77ebb9a0bed2",
+      "sha256": "2d537c9662a7932cc821e92af5575b52d9b4e35de91dfafa571eac6853975d02"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/IR/LWEAttributes.cpp",
+      "file": "lib/Dialect/LWE/IR/LWEAttributes.cpp",
+      "upstream_sha256": "7cf77f228858c2adb4a64d843fb893d6c71f927cf5d36a36861f76abb0f522a3",
+      "sha256": "88dc82bb354cf9eda71c95e8d1673107604d58ce15abe2740771bbf9096c0487"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/IR/LWEAttributes.h",
+      "file": "lib/Dialect/LWE/IR/LWEAttributes.h",
+      "upstream_sha256": "2ddece6cc76ded6d11d18d3e69d450a98708c0eff19b0034ecb5652bbbb66142",
+      "sha256": "ee6413a4bc9bdafb26823c63617aff55866d3af38fcccb1578db832c50e2a835"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/IR/LWEAttributes.td",
+      "file": "lib/Dialect/LWE/IR/LWEAttributes.td",
+      "upstream_sha256": "464128d2dd0469fbf0343cbc9418edb6730242fcc345519ce8c086933e5ff928",
+      "sha256": "464128d2dd0469fbf0343cbc9418edb6730242fcc345519ce8c086933e5ff928"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/IR/LWEDialect.cpp",
+      "file": "lib/Dialect/LWE/IR/LWEDialect.cpp",
+      "upstream_sha256": "9bc95d0fdeaffa63936a94ca79cbf978603fa459edc461a30b4627ae64f2af29",
+      "sha256": "6707dbf273b92b8e42f7429e1b8abf937ec2c080ff11ce897b1e422075e4e465"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/IR/LWEDialect.h",
+      "file": "lib/Dialect/LWE/IR/LWEDialect.h",
+      "upstream_sha256": "61a2b611478cba4fd1230bbc54c76e2c4713641e03218d98884a1e4238481e22",
+      "sha256": "00ca9c0216108a079224651f7e7841078b124ba6a063164745f89c4a8529f3f3"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/IR/LWEDialect.td",
+      "file": "lib/Dialect/LWE/IR/LWEDialect.td",
+      "upstream_sha256": "c15db34c76a8b9dcde2c2fa8a6f1b9b3e75c1e9c247df9ea5d7297caba6a9c35",
+      "sha256": "c15db34c76a8b9dcde2c2fa8a6f1b9b3e75c1e9c247df9ea5d7297caba6a9c35"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/IR/LWEOps.cpp",
+      "file": "lib/Dialect/LWE/IR/LWEOps.cpp",
+      "upstream_sha256": "7b4ff09b12079ba4419560b34505b4ad392bf884af4616b5c5402764d0e3c29f",
+      "sha256": "5b37f553b48469bb71917a647023e72828864d7db93836e5cf12407b372fc7b1"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/IR/LWEOps.h",
+      "file": "lib/Dialect/LWE/IR/LWEOps.h",
+      "upstream_sha256": "5ce5eee957abc47c3ebb6e2df7ad13c33a78da0703656a39649749087fdf8ac7",
+      "sha256": "eaa5f2df6bd261291f0b7893240b0692ac2c2eb7f837568a76ac51e931fb9789"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/IR/LWEOps.td",
+      "file": "lib/Dialect/LWE/IR/LWEOps.td",
+      "upstream_sha256": "243a3fde820f393861b10dffebbfb9451122fbce9a81f827f483b9a6a6b5193c",
+      "sha256": "243a3fde820f393861b10dffebbfb9451122fbce9a81f827f483b9a6a6b5193c"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/IR/LWEPatterns.h",
+      "file": "lib/Dialect/LWE/IR/LWEPatterns.h",
+      "upstream_sha256": "46ce0d64486d3db683b869eec095108d7e4a01346e9af05b8b83ababd4eb7043",
+      "sha256": "9e900336e79a57a1da53085f1dc6a7964a82b3ff902c68ca4c7be428e936ce5f"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/IR/LWETraits.h",
+      "file": "lib/Dialect/LWE/IR/LWETraits.h",
+      "upstream_sha256": "65794a78d5ddbdab1f5dc99284f1661eac87a5edfac444627e3c318e0cbc1850",
+      "sha256": "51616585a39b5bc48d1b98271de1dafed14528a13a705b51b62598a6835779e8"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/IR/LWETraits.td",
+      "file": "lib/Dialect/LWE/IR/LWETraits.td",
+      "upstream_sha256": "1422689aa5852e4abb15c9ecb6f7818505538d50da2e0e9747cafdf92435ea16",
+      "sha256": "1422689aa5852e4abb15c9ecb6f7818505538d50da2e0e9747cafdf92435ea16"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/IR/LWETypes.cpp",
+      "file": "lib/Dialect/LWE/IR/LWETypes.cpp",
+      "upstream_sha256": "a293d62372bf667ebc975cd394b5694ccf3c0f017db8d596d4fc917b81234636",
+      "sha256": "ba11cb3da420585e7797fa08e7a2c041623e4b2c21c47903d4d7462cdaae678e"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/IR/LWETypes.h",
+      "file": "lib/Dialect/LWE/IR/LWETypes.h",
+      "upstream_sha256": "db89c561707434af78c66c97da99d7e5530f4aeda71b73388f6660da37182241",
+      "sha256": "6cf4d2027315ed98e2a588f93b9deac64a3307d389bc67a3d138eb5aae23baef"
+    },
+    {
+      "upstream": "lib/Dialect/LWE/IR/LWETypes.td",
+      "file": "lib/Dialect/LWE/IR/LWETypes.td",
+      "upstream_sha256": "149242f6668a734a3a3296916ffe699e4349d0b0c4cafa1b9b6d40b175373fac",
+      "sha256": "149242f6668a734a3a3296916ffe699e4349d0b0c4cafa1b9b6d40b175373fac"
+    },
+    {
+      "upstream": "lib/Dialect/Lattigo/IR/LattigoAttributes.h",
+      "file": "lib/Dialect/Lattigo/IR/LattigoAttributes.h",
+      "upstream_sha256": "830732218f1a72107ee6b08977de6610d6020c5a3c2eaeaf460f78a476c68ba1",
+      "sha256": "830732218f1a72107ee6b08977de6610d6020c5a3c2eaeaf460f78a476c68ba1"
+    },
+    {
+      "upstream": "lib/Dialect/Lattigo/IR/LattigoAttributes.td",
+      "file": "lib/Dialect/Lattigo/IR/LattigoAttributes.td",
+      "upstream_sha256": "aa728aa16c7168496a83c31d0d3fa8df498d360cb4dd1db8f1c9c7d537900db8",
+      "sha256": "308c8ff4f3caa8a0c30f03feb5379d77c23c9c4cba6687b9b968415ce8672afc"
+    },
+    {
+      "upstream": "lib/Dialect/Lattigo/IR/LattigoCKKSAttributes.td",
+      "file": "lib/Dialect/Lattigo/IR/LattigoCKKSAttributes.td",
+      "upstream_sha256": "c7140eab481cdc96c756abffc739f0135e8dd4e51c01cf9f054e8f8db276930b",
+      "sha256": "c7140eab481cdc96c756abffc739f0135e8dd4e51c01cf9f054e8f8db276930b"
+    },
+    {
+      "upstream": "lib/Dialect/Lattigo/IR/LattigoCKKSOps.td",
+      "file": "lib/Dialect/Lattigo/IR/LattigoCKKSOps.td",
+      "upstream_sha256": "1c34c76e020fd28cebf20c5e4fb2892ebfc5b6370adba85521a7acf9d28c6daa",
+      "sha256": "1c34c76e020fd28cebf20c5e4fb2892ebfc5b6370adba85521a7acf9d28c6daa"
+    },
+    {
+      "upstream": "lib/Dialect/Lattigo/IR/LattigoCKKSTypes.td",
+      "file": "lib/Dialect/Lattigo/IR/LattigoCKKSTypes.td",
+      "upstream_sha256": "b1d2414241875b98ddbbeb1654b1e10a027a2efe9fe0bdadd0fbb5d88e2689cd",
+      "sha256": "b1d2414241875b98ddbbeb1654b1e10a027a2efe9fe0bdadd0fbb5d88e2689cd"
+    },
+    {
+      "upstream": "lib/Dialect/Lattigo/IR/LattigoDialect.cpp",
+      "file": "lib/Dialect/Lattigo/IR/LattigoDialect.cpp",
+      "upstream_sha256": "d90d8f5fa687e8ac95fad3613dedc1025ebad76f9a14746f12d08bb8964f3fb7",
+      "sha256": "5e18a8e4a06267922ab54f9700e16de199bd1bcc1a5134476e6e2927827830f4"
+    },
+    {
+      "upstream": "lib/Dialect/Lattigo/IR/LattigoDialect.h",
+      "file": "lib/Dialect/Lattigo/IR/LattigoDialect.h",
+      "upstream_sha256": "02a7cbbd348adbddaa1e6305e716d5f8c3613675bca6e771f60be032250c095e",
+      "sha256": "c85d72253484c36902a516a35481dd78a1039ae5ba7a2d2ebbc2dba2c4c53330"
+    },
+    {
+      "upstream": "lib/Dialect/Lattigo/IR/LattigoDialect.td",
+      "file": "lib/Dialect/Lattigo/IR/LattigoDialect.td",
+      "upstream_sha256": "7c3d1e61caa5aecc306d03f6fd7ecb92eab93d513576ef7d5652caea45e96555",
+      "sha256": "7c3d1e61caa5aecc306d03f6fd7ecb92eab93d513576ef7d5652caea45e96555"
+    },
+    {
+      "upstream": "lib/Dialect/Lattigo/IR/LattigoOps.cpp",
+      "file": "lib/Dialect/Lattigo/IR/LattigoOps.cpp",
+      "upstream_sha256": "2c824a2eb9f0b165ddc75b174e4d4e1dbe29ccde60ff511120535c9a8464ba52",
+      "sha256": "2c8f014aeee31100869318d159533f6a46e78e13a1c3eace5ed035382608e3bd"
+    },
+    {
+      "upstream": "lib/Dialect/Lattigo/IR/LattigoOps.h",
+      "file": "lib/Dialect/Lattigo/IR/LattigoOps.h",
+      "upstream_sha256": "e24503cae3925387ab5da938fbeb923ac8027b402131311f48f4d72078087953",
+      "sha256": "1311953be4775e1e03cd18ee27b7a662500c53bccc5e8f64338e0a871dfcc035"
+    },
+    {
+      "upstream": "lib/Dialect/Lattigo/IR/LattigoOps.td",
+      "file": "lib/Dialect/Lattigo/IR/LattigoOps.td",
+      "upstream_sha256": "10bcd6f92a51a70d5e54db36e4f9409dc7ab006845d49a28f4fa473aa19d0a0d",
+      "sha256": "8a90ec7a9e2fdc283fac82c41d8917bf7a6758d657dff5fd112828a34bbe29bd"
+    },
+    {
+      "upstream": "lib/Dialect/Lattigo/IR/LattigoRLWEOps.td",
+      "file": "lib/Dialect/Lattigo/IR/LattigoRLWEOps.td",
+      "upstream_sha256": "861b98e88ce33af2d0dc7cc4d6ca5b34d3799001a10d7e9d0740702860ded622",
+      "sha256": "861b98e88ce33af2d0dc7cc4d6ca5b34d3799001a10d7e9d0740702860ded622"
+    },
+    {
+      "upstream": "lib/Dialect/Lattigo/IR/LattigoRLWETypes.td",
+      "file": "lib/Dialect/Lattigo/IR/LattigoRLWETypes.td",
+      "upstream_sha256": "e470a369e521ce08f04e447060e11e484400f8724d68f33114e2d5b36d8dffc9",
+      "sha256": "2a9dfdbaf66b5f5c3510fd9c2507e2c9abc1a4a1871d8d3f7e1e1c110be83f9d"
+    },
+    {
+      "upstream": "lib/Dialect/Lattigo/IR/LattigoTypes.h",
+      "file": "lib/Dialect/Lattigo/IR/LattigoTypes.h",
+      "upstream_sha256": "c7ea245cdb3c1436f2ab7f6d7d74087c412a1f610b729a796d5c83c5cb279f19",
+      "sha256": "3d6ab32e0c802b6054868275dfed479ff2ee5bf7412783acc95ccd50961eb798"
+    },
+    {
+      "upstream": "lib/Dialect/Lattigo/IR/LattigoTypes.td",
+      "file": "lib/Dialect/Lattigo/IR/LattigoTypes.td",
+      "upstream_sha256": "5c58763787bc04739b698d438d4449a23ab0b72b64c847619ba53a31c6c70f52",
+      "sha256": "dbfdd5ac7ff36ac5950bc4fc0382b1632f69ef48706cc13fd7c84371eb6217ac"
+    },
+    {
+      "upstream": "lib/Dialect/ModArith/IR/ModArithAttributes.cpp",
+      "file": "lib/Dialect/ModArith/IR/ModArithAttributes.cpp",
+      "upstream_sha256": "101f9c5297bf86fe523bb9912b1a8386da5366b59bbd7102ecfb0e9f3e747802",
+      "sha256": "9cc0987ab3cd1adf390c3bc920f6bdf9767c978e54d8fdfeb70c9ab144650993"
+    },
+    {
+      "upstream": "lib/Dialect/ModArith/IR/ModArithAttributes.h",
+      "file": "lib/Dialect/ModArith/IR/ModArithAttributes.h",
+      "upstream_sha256": "544acfad2e07e44a096af3f121acc2d8779de47355faf70dc316bc788a33c2ec",
+      "sha256": "544acfad2e07e44a096af3f121acc2d8779de47355faf70dc316bc788a33c2ec"
+    },
+    {
+      "upstream": "lib/Dialect/ModArith/IR/ModArithAttributes.td",
+      "file": "lib/Dialect/ModArith/IR/ModArithAttributes.td",
+      "upstream_sha256": "52c507a269ab1f68a34727b9d780fcb7412359e1c632e8daa0c205976628bc12",
+      "sha256": "52c507a269ab1f68a34727b9d780fcb7412359e1c632e8daa0c205976628bc12"
+    },
+    {
+      "upstream": "lib/Dialect/ModArith/IR/ModArithCanonicalization.td",
+      "file": "lib/Dialect/ModArith/IR/ModArithCanonicalization.td",
+      "upstream_sha256": "346bcf8e74cbf0f26081fb99eb770301641dd16596f4ce3ef65f2a7a74f93960",
+      "sha256": "346bcf8e74cbf0f26081fb99eb770301641dd16596f4ce3ef65f2a7a74f93960"
+    },
+    {
+      "upstream": "lib/Dialect/ModArith/IR/ModArithDialect.cpp",
+      "file": "lib/Dialect/ModArith/IR/ModArithDialect.cpp",
+      "upstream_sha256": "1e8488423d19b50079a57fa2e4907c7ffedffccb045e7338b59e31a0f3dbb8b0",
+      "sha256": "32f81a77be151e77cb335d0f75997b68304124589a8ff9050083b3bb3ca15936"
+    },
+    {
+      "upstream": "lib/Dialect/ModArith/IR/ModArithDialect.h",
+      "file": "lib/Dialect/ModArith/IR/ModArithDialect.h",
+      "upstream_sha256": "6759f5188c2b3869828e75cd5982bba11e4887795802c6a06bcfbdc9a82aa691",
+      "sha256": "280335007dab282c287619c2d6a335d57e7a2cdc7a43d2f081f2901b752ca97d"
+    },
+    {
+      "upstream": "lib/Dialect/ModArith/IR/ModArithDialect.td",
+      "file": "lib/Dialect/ModArith/IR/ModArithDialect.td",
+      "upstream_sha256": "431f7b41614298d22c7283def933519f0b274b3091a5a2ac87f7bb827b9496fc",
+      "sha256": "431f7b41614298d22c7283def933519f0b274b3091a5a2ac87f7bb827b9496fc"
+    },
+    {
+      "upstream": "lib/Dialect/ModArith/IR/ModArithEnums.td",
+      "file": "lib/Dialect/ModArith/IR/ModArithEnums.td",
+      "upstream_sha256": "9af749ace70cc2a616a776b6ee85ed75380175d857b2165b0ecdf18f306536d4",
+      "sha256": "9af749ace70cc2a616a776b6ee85ed75380175d857b2165b0ecdf18f306536d4"
+    },
+    {
+      "upstream": "lib/Dialect/ModArith/IR/ModArithOps.cpp",
+      "file": "lib/Dialect/ModArith/IR/ModArithOps.cpp",
+      "upstream_sha256": "7c1c71ec5d937c198b22b460ed4b1e1b3f6ea1b1fcc54e455b0fb6ee808ab703",
+      "sha256": "3ce5c51f98985f8178aa9d0f2294d1cf7df3a956b9c682cc6ea9464c98f83ee4"
+    },
+    {
+      "upstream": "lib/Dialect/ModArith/IR/ModArithOps.h",
+      "file": "lib/Dialect/ModArith/IR/ModArithOps.h",
+      "upstream_sha256": "ce50e81860786094b8f1fb98c65be63634c7446a11df6591925ca462e780df02",
+      "sha256": "398ced23a712ecb1bbcd296d4689ba4e3bf7d4a34a187ffabebfb8595e1740a6"
+    },
+    {
+      "upstream": "lib/Dialect/ModArith/IR/ModArithOps.td",
+      "file": "lib/Dialect/ModArith/IR/ModArithOps.td",
+      "upstream_sha256": "847036448d26f9aa29ac380ed687160064512b5ae05d75af47a6a041af62a360",
+      "sha256": "847036448d26f9aa29ac380ed687160064512b5ae05d75af47a6a041af62a360"
+    },
+    {
+      "upstream": "lib/Dialect/ModArith/IR/ModArithTypeInterfaces.h",
+      "file": "lib/Dialect/ModArith/IR/ModArithTypeInterfaces.h",
+      "upstream_sha256": "1ca2d9c6eada046e68fa0460af82481884ce67383ceb8545e2d6c83ff959ff15",
+      "sha256": "631c6737f470c17016604f3b8cfd24d96152036e37b615f05021165220d1913c"
+    },
+    {
+      "upstream": "lib/Dialect/ModArith/IR/ModArithTypeInterfaces.td",
+      "file": "lib/Dialect/ModArith/IR/ModArithTypeInterfaces.td",
+      "upstream_sha256": "fb4fea0826875cd380a25998d6ff53acfd6ce1bb9d3ee017b59ea8839ae9b5ea",
+      "sha256": "fb4fea0826875cd380a25998d6ff53acfd6ce1bb9d3ee017b59ea8839ae9b5ea"
+    },
+    {
+      "upstream": "lib/Dialect/ModArith/IR/ModArithTypes.cpp",
+      "file": "lib/Dialect/ModArith/IR/ModArithTypes.cpp",
+      "upstream_sha256": "f75c374da219945a4dae45a7717405d0036c9f92d291d6acce3e44f9e351bff3",
+      "sha256": "937619316964f4c2091daba48865f53c0a53f80addd39b830cc48ae45d9a0a0d"
+    },
+    {
+      "upstream": "lib/Dialect/ModArith/IR/ModArithTypes.h",
+      "file": "lib/Dialect/ModArith/IR/ModArithTypes.h",
+      "upstream_sha256": "d2873d8aaa2ed1a2f75136d12132a122cfdcae21b88d378530329a99a3a144c2",
+      "sha256": "1204cbc0d01ef3b3e8a392de7c164b83230805ee67cc907994d7c238d6ed14e3"
+    },
+    {
+      "upstream": "lib/Dialect/ModArith/IR/ModArithTypes.td",
+      "file": "lib/Dialect/ModArith/IR/ModArithTypes.td",
+      "upstream_sha256": "28d41f0cfca29a8f26d680d5ddb8009d771c5b39dad610b19dbaeff7921cc316",
+      "sha256": "28d41f0cfca29a8f26d680d5ddb8009d771c5b39dad610b19dbaeff7921cc316"
+    },
+    {
+      "upstream": "lib/Dialect/Polynomial/IR/PolynomialAttributes.cpp",
+      "file": "lib/Dialect/Polynomial/IR/PolynomialAttributes.cpp",
+      "upstream_sha256": "d9e02b027b773ec8b5c48c360c9a9e47fd7ff5e060822b7a7da8710166555891",
+      "sha256": "5f2d0b75d67348a53e3bc3ab716f2765df1c4d8769c07560b782d64b7b7bc4ca"
+    },
+    {
+      "upstream": "lib/Dialect/Polynomial/IR/PolynomialAttributes.h",
+      "file": "lib/Dialect/Polynomial/IR/PolynomialAttributes.h",
+      "upstream_sha256": "10a996a070d0f6cfd940d90546e24aa64c8684d753562f16d5e6aa42d371ef0a",
+      "sha256": "10a996a070d0f6cfd940d90546e24aa64c8684d753562f16d5e6aa42d371ef0a"
+    },
+    {
+      "upstream": "lib/Dialect/Polynomial/IR/PolynomialAttributes.td",
+      "file": "lib/Dialect/Polynomial/IR/PolynomialAttributes.td",
+      "upstream_sha256": "f871b75cbd5cffe5f02949b00b969893a553ad7e0c1dba9c5c0e23871cd956e6",
+      "sha256": "f871b75cbd5cffe5f02949b00b969893a553ad7e0c1dba9c5c0e23871cd956e6"
+    },
+    {
+      "upstream": "lib/Dialect/Polynomial/IR/PolynomialCanonicalization.td",
+      "file": "lib/Dialect/Polynomial/IR/PolynomialCanonicalization.td",
+      "upstream_sha256": "be77550285101f08e34e7a0b255978abc7e44f792c77b840c0cff5c068abeb2c",
+      "sha256": "be77550285101f08e34e7a0b255978abc7e44f792c77b840c0cff5c068abeb2c"
+    },
+    {
+      "upstream": "lib/Dialect/Polynomial/IR/PolynomialDialect.cpp",
+      "file": "lib/Dialect/Polynomial/IR/PolynomialDialect.cpp",
+      "upstream_sha256": "373b6a243ba3cc0ff2233e299269f2e67d722e8dc6db57c874617487b247e43e",
+      "sha256": "077ab5f4b13ac059ef695318297b0470d5b1dd96bb793550f837ab3d9d31473a"
+    },
+    {
+      "upstream": "lib/Dialect/Polynomial/IR/PolynomialDialect.h",
+      "file": "lib/Dialect/Polynomial/IR/PolynomialDialect.h",
+      "upstream_sha256": "857cc21d58813e87118f188d61f15e3fff89da65e089edd187ec80b5d7cb2323",
+      "sha256": "0e4fa1845bd8c49efe7833ef39e630e54b4d984360773798c82313404bd60b9f"
+    },
+    {
+      "upstream": "lib/Dialect/Polynomial/IR/PolynomialDialect.td",
+      "file": "lib/Dialect/Polynomial/IR/PolynomialDialect.td",
+      "upstream_sha256": "1cdfc58a37d914d08158d92b03cc6098cc7b2493fb84329b890ecb6e276ed4a9",
+      "sha256": "1cdfc58a37d914d08158d92b03cc6098cc7b2493fb84329b890ecb6e276ed4a9"
+    },
+    {
+      "upstream": "lib/Dialect/Polynomial/IR/PolynomialEnums.h",
+      "file": "lib/Dialect/Polynomial/IR/PolynomialEnums.h",
+      "upstream_sha256": "9415a76154792f9d692c50e9976713c31efd694ff58eef1295bf8d57c931bf71",
+      "sha256": "8c174d03a4d0b94d13996dcee9472c945210e567982530b9dde47ac4c0ab6635"
+    },
+    {
+      "upstream": "lib/Dialect/Polynomial/IR/PolynomialEnums.td",
+      "file": "lib/Dialect/Polynomial/IR/PolynomialEnums.td",
+      "upstream_sha256": "ff6d864b31eb7a18adca844bf83fd1a165e69137168f9165fecd607db1f0c3b4",
+      "sha256": "ff6d864b31eb7a18adca844bf83fd1a165e69137168f9165fecd607db1f0c3b4"
+    },
+    {
+      "upstream": "lib/Dialect/Polynomial/IR/PolynomialOps.cpp",
+      "file": "lib/Dialect/Polynomial/IR/PolynomialOps.cpp",
+      "upstream_sha256": "72640a44b81c36147a607af1576ca8d256b9c95d60690e6c6f5cf78023f284ba",
+      "sha256": "841ce3bb78f29e8e5c4381759b7758e8ff9afbb209ce62f3e5a1229bfe7355d0"
+    },
+    {
+      "upstream": "lib/Dialect/Polynomial/IR/PolynomialOps.h",
+      "file": "lib/Dialect/Polynomial/IR/PolynomialOps.h",
+      "upstream_sha256": "a2b9f435d01035588381f0650722de74f662a3016b8d1d1d0f4184da951defd3",
+      "sha256": "8028d435e7955e7bfe2ed884b88fcf6a988c2d492cd46648fb9be564b11f741b"
+    },
+    {
+      "upstream": "lib/Dialect/Polynomial/IR/PolynomialOps.td",
+      "file": "lib/Dialect/Polynomial/IR/PolynomialOps.td",
+      "upstream_sha256": "891ba2bbab99ddcc06b45ac97caef25014660fe0d32fe0b0f253bf84f2cc3610",
+      "sha256": "891ba2bbab99ddcc06b45ac97caef25014660fe0d32fe0b0f253bf84f2cc3610"
+    },
+    {
+      "upstream": "lib/Dialect/Polynomial/IR/PolynomialTraits.h",
+      "file": "lib/Dialect/Polynomial/IR/PolynomialTraits.h",
+      "upstream_sha256": "20364f8b7b55a8f0fbf2ba3761078a156a2d8d5a0bdf09aa144178d1f59fc3c6",
+      "sha256": "05864460c169738aaec85f7c3e5a3eed074c74adc65e96d68763c6609c4ef8bf"
+    },
+    {
+      "upstream": "lib/Dialect/Polynomial/IR/PolynomialTraits.td",
+      "file": "lib/Dialect/Polynomial/IR/PolynomialTraits.td",
+      "upstream_sha256": "af0a66e2a02ffd755563868707efcda01015b8d723d2716937d1b803d580622d",
+      "sha256": "af0a66e2a02ffd755563868707efcda01015b8d723d2716937d1b803d580622d"
+    },
+    {
+      "upstream": "lib/Dialect/Polynomial/IR/PolynomialTypes.h",
+      "file": "lib/Dialect/Polynomial/IR/PolynomialTypes.h",
+      "upstream_sha256": "37c84c99b4c79a5a64a588a68ba0516804a8eead8cabfb7fba4637d09f3ba9ee",
+      "sha256": "37c84c99b4c79a5a64a588a68ba0516804a8eead8cabfb7fba4637d09f3ba9ee"
+    },
+    {
+      "upstream": "lib/Dialect/Polynomial/IR/PolynomialTypes.td",
+      "file": "lib/Dialect/Polynomial/IR/PolynomialTypes.td",
+      "upstream_sha256": "aab00b3562de075713ec2fe41698a4be596d0f74cab3d0bc31e5758d98ca79dc",
+      "sha256": "aab00b3562de075713ec2fe41698a4be596d0f74cab3d0bc31e5758d98ca79dc"
+    },
+    {
+      "upstream": "lib/Dialect/RNS/IR/RNSAttributes.cpp",
+      "file": "lib/Dialect/RNS/IR/RNSAttributes.cpp",
+      "upstream_sha256": "a89306c544a888cf10f7624f192a1c839f3a3ecbd94665443b37cc87dd4f45db",
+      "sha256": "238d82767d70f93e24da5b50c08195022f9eae5bfcb4469ef155284f5d8a02a7"
+    },
+    {
+      "upstream": "lib/Dialect/RNS/IR/RNSAttributes.h",
+      "file": "lib/Dialect/RNS/IR/RNSAttributes.h",
+      "upstream_sha256": "2ce712af985c8c202f9cb6baf07f0c877dcdbeec869ffd5523852008ea88b415",
+      "sha256": "2ce712af985c8c202f9cb6baf07f0c877dcdbeec869ffd5523852008ea88b415"
+    },
+    {
+      "upstream": "lib/Dialect/RNS/IR/RNSAttributes.td",
+      "file": "lib/Dialect/RNS/IR/RNSAttributes.td",
+      "upstream_sha256": "175c9e5b6c04a4429b796076d0c6f961b09b684756098788f79c76992a0d40d3",
+      "sha256": "175c9e5b6c04a4429b796076d0c6f961b09b684756098788f79c76992a0d40d3"
+    },
+    {
+      "upstream": "lib/Dialect/RNS/IR/RNSDialect.cpp",
+      "file": "lib/Dialect/RNS/IR/RNSDialect.cpp",
+      "upstream_sha256": "f101722db71fb1661ee5156cc830e00cf73a4f950e1869d40621db535e35cbcf",
+      "sha256": "0b69d534fdf83417fc29eba1e3ca0436846bb594d84e12da923612bb1a6f2af2"
+    },
+    {
+      "upstream": "lib/Dialect/RNS/IR/RNSDialect.h",
+      "file": "lib/Dialect/RNS/IR/RNSDialect.h",
+      "upstream_sha256": "188fbced12e0ff50b6a10ceaee29fd8761cc9d9df79a02ee6fb622c7278b6958",
+      "sha256": "6ad0f30b8613d420185919ed1e42197625cebf11319fc0722353a6bdb3de8517"
+    },
+    {
+      "upstream": "lib/Dialect/RNS/IR/RNSDialect.td",
+      "file": "lib/Dialect/RNS/IR/RNSDialect.td",
+      "upstream_sha256": "a7b08479e6dd9379e814a71065f1673875c65aff0047ba95d56a612a5f8a7377",
+      "sha256": "a7b08479e6dd9379e814a71065f1673875c65aff0047ba95d56a612a5f8a7377"
+    },
+    {
+      "upstream": "lib/Dialect/RNS/IR/RNSOps.cpp",
+      "file": "lib/Dialect/RNS/IR/RNSOps.cpp",
+      "upstream_sha256": "252f33b95026b1d7ddf169244484803ebe63aa7a49f7bb56d890ca4c012a5f79",
+      "sha256": "2a14ac48a968000ee1f16839291c9ae4a77b7c47b164ee6afffc7466e4fe69ce"
+    },
+    {
+      "upstream": "lib/Dialect/RNS/IR/RNSOps.h",
+      "file": "lib/Dialect/RNS/IR/RNSOps.h",
+      "upstream_sha256": "06fa9dabe5d17922e1d99565bda751d56fed5e81b15c40d3b7f238b8890e4f0f",
+      "sha256": "72d85f70ea1d9458e8dacc7832fc29d303aa287863478c982222c0530cd76d62"
+    },
+    {
+      "upstream": "lib/Dialect/RNS/IR/RNSOps.td",
+      "file": "lib/Dialect/RNS/IR/RNSOps.td",
+      "upstream_sha256": "be27339247eedfa4a0d5b7e156d174967252c06d9c98f04bae3550999ca1a54a",
+      "sha256": "be27339247eedfa4a0d5b7e156d174967252c06d9c98f04bae3550999ca1a54a"
+    },
+    {
+      "upstream": "lib/Dialect/RNS/IR/RNSTypeInterfaces.h",
+      "file": "lib/Dialect/RNS/IR/RNSTypeInterfaces.h",
+      "upstream_sha256": "f4d64dbc2eb0395b5cff480653c076f887ed332b33fac299d58af0b23d47a13a",
+      "sha256": "a791ad4a23d6071ca034595cd179ef298943c2703ae9b75b4e04a42ee4d3e1c0"
+    },
+    {
+      "upstream": "lib/Dialect/RNS/IR/RNSTypeInterfaces.td",
+      "file": "lib/Dialect/RNS/IR/RNSTypeInterfaces.td",
+      "upstream_sha256": "96fa199e5ae5c99ca62f1850425dfd1f2c055bc06bbc94d66e8590490c585d7b",
+      "sha256": "96fa199e5ae5c99ca62f1850425dfd1f2c055bc06bbc94d66e8590490c585d7b"
+    },
+    {
+      "upstream": "lib/Dialect/RNS/IR/RNSTypes.cpp",
+      "file": "lib/Dialect/RNS/IR/RNSTypes.cpp",
+      "upstream_sha256": "ee2dead4b9b94683fb72808d4f540cedd88fb08416f38fa47f1e72b057bc9335",
+      "sha256": "5b37347e8d8272b4de57f37d20f3380fa0da27d4611b1a0d6ab186427f2add9d"
+    },
+    {
+      "upstream": "lib/Dialect/RNS/IR/RNSTypes.h",
+      "file": "lib/Dialect/RNS/IR/RNSTypes.h",
+      "upstream_sha256": "dd409f4c57aec7db1f874b1ba01f04e9140ae8c847bc020c7318fefd2c5d9a77",
+      "sha256": "150463c1ef8abbd8bed8c6854d9a0f5d8713f2351603f67a600b9b0865eeac45"
+    },
+    {
+      "upstream": "lib/Dialect/RNS/IR/RNSTypes.td",
+      "file": "lib/Dialect/RNS/IR/RNSTypes.td",
+      "upstream_sha256": "202e87e0cb774ee2f2aa47cf50e6992fd4c4bc102d3e4520851d839a650a5d58",
+      "sha256": "202e87e0cb774ee2f2aa47cf50e6992fd4c4bc102d3e4520851d839a650a5d58"
+    },
+    {
+      "upstream": "lib/Dialect/Secret/IR/SecretDialect.cpp",
+      "file": "lib/Dialect/Secret/IR/SecretDialect.cpp",
+      "upstream_sha256": "8696077f993d5c6654f5401fe4eb29158c4ef6075cde21a262751160d95fcefb",
+      "sha256": "9cc8c1b647adb99484f18294ee21f7b01523e0462d3b95e73daa2ee3a14aed1e"
+    },
+    {
+      "upstream": "lib/Dialect/Secret/IR/SecretDialect.h",
+      "file": "lib/Dialect/Secret/IR/SecretDialect.h",
+      "upstream_sha256": "ed6c5c0aaccf955e401c53c9279bbddf316aff3ad7d58bd0466a1ef3d0ad316a",
+      "sha256": "75acef1ab8cf083917f31b3a7362d152f3649cdcc84ca3bae5566f3c10dfc57c"
+    },
+    {
+      "upstream": "lib/Dialect/Secret/IR/SecretDialect.td",
+      "file": "lib/Dialect/Secret/IR/SecretDialect.td",
+      "upstream_sha256": "b7e0438db022e915d97088bbac677fa8e6b8ca910430873bd00a4f7ea7a672b8",
+      "sha256": "f8ac450ba905b9514daa4f2b7315116970d062379057471c51c3efac17d27158"
+    },
+    {
+      "upstream": "lib/Dialect/Secret/IR/SecretTypes.h",
+      "file": "lib/Dialect/Secret/IR/SecretTypes.h",
+      "upstream_sha256": "b66617ae5bbf4844dd27176edc4f5666af168a153cc149a87e367a0612bf7e5e",
+      "sha256": "b66617ae5bbf4844dd27176edc4f5666af168a153cc149a87e367a0612bf7e5e"
+    },
+    {
+      "upstream": "lib/Dialect/Secret/IR/SecretTypes.td",
+      "file": "lib/Dialect/Secret/IR/SecretTypes.td",
+      "upstream_sha256": "c386d54841153780457a991dbc6a61f43030d3f2385cd71bd07eed8edd6cdbb0",
+      "sha256": "c386d54841153780457a991dbc6a61f43030d3f2385cd71bd07eed8edd6cdbb0"
+    },
+    {
+      "upstream": "lib/Kernel/KernelName.h",
+      "file": "lib/Kernel/KernelName.h",
+      "upstream_sha256": "3b4ea1a5b216deab5bc11bb69489a6082dd663a8652f854722af686edfb3ebc4",
+      "sha256": "f272c33524fb9e252ce4b8d9a11269611d662fccc02f1f65ff79caf8a31bae3b"
+    },
+    {
+      "upstream": "lib/Target/CompilationTarget/HEIRTarget.td",
+      "file": "lib/Target/CompilationTarget/HEIRTarget.td",
+      "upstream_sha256": "5e42de36775b1d0041c68bd10b4487395b1226ffd3bafcf25682c2093e4145fa",
+      "sha256": "5e42de36775b1d0041c68bd10b4487395b1226ffd3bafcf25682c2093e4145fa"
+    },
+    {
+      "upstream": "lib/Target/Lattigo/LattigoEmitter.cpp",
+      "file": "lib/Target/Lattigo/LattigoEmitter.cpp",
+      "upstream_sha256": "1e7a20ec5f7680ff7f94763e50e14ab3a09364dfdf2baf0a672e8aa1eb0216ef",
+      "sha256": "eeb074d953ea941365e56e7320356dd5d66fcacca5258d02ab42a03e2a7bc4ba"
+    },
+    {
+      "upstream": "lib/Target/Lattigo/LattigoEmitter.h",
+      "file": "lib/Target/Lattigo/LattigoEmitter.h",
+      "upstream_sha256": "4ad9aba304f82aac56ed39209fb36ed5973a10712d46f675f996e2ab741f8fd3",
+      "sha256": "67b33a4264298f63702bfa9c2956b5796dbfd920abe8cecf901227b26adfa3c8"
+    },
+    {
+      "upstream": "lib/Target/Lattigo/TargetConfig.td",
+      "file": "lib/Target/Lattigo/TargetConfig.td",
+      "upstream_sha256": "25078d41f5f42920b7caaedc1ac6bfbd224084cdac6497add853e40d04cef2b2",
+      "sha256": "25078d41f5f42920b7caaedc1ac6bfbd224084cdac6497add853e40d04cef2b2"
+    },
+    {
+      "upstream": "lib/Utils/APIntUtils.cpp",
+      "file": "lib/Utils/APIntUtils.cpp",
+      "upstream_sha256": "2dbb1e7b5da38cc5486309ed8f7292bcdf13ada1bfa1527629a42b0048b6fe3b",
+      "sha256": "9ec82e8bb267c4e026911d239e7481a89c55ce7c85238b0e1d4be24c845f5203"
+    },
+    {
+      "upstream": "lib/Utils/APIntUtils.h",
+      "file": "lib/Utils/APIntUtils.h",
+      "upstream_sha256": "9fa1092aea76d5cd159f8cf134600b20809f7c37b417564c743089883098e536",
+      "sha256": "9b4ab17cb552b3efb1f485051f420e62fd3c21a9d2741da653798222da7399b5"
+    },
+    {
+      "upstream": "lib/Utils/MathUtils.cpp",
+      "file": "lib/Utils/MathUtils.cpp",
+      "upstream_sha256": "99b84b78cd467a7f1d9ff1bf1e4d46fa9a61e41ce4020ed34a9c74b7dfc7052e",
+      "sha256": "db6f41aec68c0f2a4fe51887fdcc09ba7e7fbae785b9f1163e1b338a520f0ee3"
+    },
+    {
+      "upstream": "lib/Utils/MathUtils.h",
+      "file": "lib/Utils/MathUtils.h",
+      "upstream_sha256": "83a1d96f93ea1f48af621aa01d61a9882c7237b4f2ef0c4e836baa205bb239aa",
+      "sha256": "1fe20272f269421515390300e2d432ae1e0930137794472a877ca149b20e11c6"
+    },
+    {
+      "upstream": "lib/Utils/Polynomial/NTT.cpp",
+      "file": "lib/Utils/Polynomial/NTT.cpp",
+      "upstream_sha256": "0bd33859f7f6161315545949078f23ba5e06dafdfb994fa14cfc9419d28deeb7",
+      "sha256": "09b8f820cfdc32f9500d33129e254061f6aaa91add12a50af841335c0b50243c"
+    },
+    {
+      "upstream": "lib/Utils/Polynomial/NTT.h",
+      "file": "lib/Utils/Polynomial/NTT.h",
+      "upstream_sha256": "095f0bcb2edacf6b6dfa3177bd92a27a3750fb2605ebf00182cfbbd9285520a3",
+      "sha256": "095f0bcb2edacf6b6dfa3177bd92a27a3750fb2605ebf00182cfbbd9285520a3"
+    },
+    {
+      "upstream": "lib/Utils/Polynomial/Polynomial.cpp",
+      "file": "lib/Utils/Polynomial/Polynomial.cpp",
+      "upstream_sha256": "9c3aa6af36c0e85f234eecb0be65549d040d326e1b26a0b50b47376e6b51ab52",
+      "sha256": "7afb62b6ff004aeb6ba4fbd8d14cc81bac8804e8f6d75cec946adb6989db4b11"
+    },
+    {
+      "upstream": "lib/Utils/Polynomial/Polynomial.h",
+      "file": "lib/Utils/Polynomial/Polynomial.h",
+      "upstream_sha256": "ee76aab9bbbcfbb56fced54927d47c8a4d0dc7e54b9752763327c5d2fbf86dd2",
+      "sha256": "67f9b0b55848e0e60ad6cedf5b1cfaae96e799d5010ecc7aef99d1709602809c"
+    },
+    {
+      "upstream": "lib/Utils/Polynomial/RNSPolynomial.cpp",
+      "file": "lib/Utils/Polynomial/RNSPolynomial.cpp",
+      "upstream_sha256": "3d4834c29f2982c4046fc217d1f46c4a85e872a3093155daea671f452d93d4f7",
+      "sha256": "805d202df236b8a3cb0cb75b02ec7ff52b4688a96f58c58e7db5f855c7b5102a"
+    },
+    {
+      "upstream": "lib/Utils/Polynomial/RNSPolynomial.h",
+      "file": "lib/Utils/Polynomial/RNSPolynomial.h",
+      "upstream_sha256": "a7a88ab34d609e3179b1c9ea2516f7ed58e5fe17d45e7eecc9098f4564d082b7",
+      "sha256": "e40d4529b90f36d58bc728fa01a838828ca96d590b98215a7316d43111a26928"
+    },
+    {
+      "upstream": "lib/Utils/RewriteUtils/RewriteUtils.h",
+      "file": "lib/Utils/RewriteUtils/RewriteUtils.h",
+      "upstream_sha256": "445e738f633b84f1317329862fb4e67369a105783b0fb0f54a33910f35077156",
+      "sha256": "67879e56e4081cbf08532c9b2408f1c09b2262ccb55de3b9293a40a963e47f3e"
+    },
+    {
+      "upstream": "lib/Utils/RotationUtils.h",
+      "file": "lib/Utils/RotationUtils.h",
+      "upstream_sha256": "8b00fd75f6a6c0bf400dd056a1cc364a6cd491d0b076ce5213f5d12326af3906",
+      "sha256": "38fdb8c484647430dec6649087d8fe39548710ec591a72434762666eec00b0cb"
+    },
+    {
+      "upstream": "lib/Utils/Tablegen/InPlaceOpInterface.cpp",
+      "file": "lib/Utils/Tablegen/InPlaceOpInterface.cpp",
+      "upstream_sha256": "9f03d1cb3d2b8326ad7219264c893005e2477fd678030c8ac3d9b8082bdad2f9",
+      "sha256": "9f03d1cb3d2b8326ad7219264c893005e2477fd678030c8ac3d9b8082bdad2f9"
+    },
+    {
+      "upstream": "lib/Utils/Tablegen/InPlaceOpInterface.h",
+      "file": "lib/Utils/Tablegen/InPlaceOpInterface.h",
+      "upstream_sha256": "7041ea6ade9e8716ab98eaba7f8773253ef284992054da628930b030b8b9f0b0",
+      "sha256": "6159c6fdd3f63caefac4f41ea546efc313d8f3faf7c32dd848da2b62921f0dfd"
+    },
+    {
+      "upstream": "lib/Utils/Tablegen/InPlaceOpInterface.td",
+      "file": "lib/Utils/Tablegen/InPlaceOpInterface.td",
+      "upstream_sha256": "70eb147fc03ebc4925cbd0aa54aec396f62411b9ed71a40e92f352c9f5dae0ec",
+      "sha256": "70eb147fc03ebc4925cbd0aa54aec396f62411b9ed71a40e92f352c9f5dae0ec"
+    },
+    {
+      "upstream": "lib/Utils/Utils.cpp",
+      "file": "lib/Utils/Utils.cpp",
+      "upstream_sha256": "e983f22b8ce979ece653a0f49bc2e9e470aaaef1effc7581cbbeedd0945dab93",
+      "sha256": "c674f5f7260a5050bc476549df44a0db4479be45c655a13d12cf0958e1b02399"
+    },
+    {
+      "upstream": "lib/Utils/Utils.h",
+      "file": "lib/Utils/Utils.h",
+      "upstream_sha256": "3e9db3e6b3ba46144d7333490586a46d28136e9333f22d306926bfe8a4085628",
+      "sha256": "1e8407d18882b1c5a09a7366d13f3119f4ddf3038f740bad5c0c62fc51ae22b3"
+    },
+    {
+      "upstream": "lib/Tablegen/CompilationTargetEmitter.cpp",
+      "file": "tools/heir-tblgen/CompilationTargetEmitter.cpp",
+      "upstream_sha256": "ce08c001dee16dbb4546a331c672b4edc3678bce46a734c79a33dd59770d2b8b",
+      "sha256": "f6740b40487efa80bb58ac6bb4727cab7beab0f505ac5b512283ba2d4dc4457c"
+    },
+    {
+      "upstream": "lib/Tablegen/CompilationTargetEmitter.h",
+      "file": "tools/heir-tblgen/CompilationTargetEmitter.h",
+      "upstream_sha256": "42dff42f95f858ad0a14cf6f07dff03221df45b15764e66a0bac0637ec362f6e",
+      "sha256": "6e519efcc7fa4fdae70cd9f2ce76d149e7cdac46ce362dea2245d9b9cf843515"
+    },
+    {
+      "upstream": "lib/Tablegen/TablegenMain.cpp",
+      "file": "tools/heir-tblgen/TablegenMain.cpp",
+      "upstream_sha256": "5926f14cd59912617a2aa7d4f20f61d809f2f80786bfa29206f816b1f25d8d2a",
+      "sha256": "5d446a745165b1c45ccb8cac35e322e499010a8194b50e8a1e63471d8d4112d2"
+    }
+  ]
+}

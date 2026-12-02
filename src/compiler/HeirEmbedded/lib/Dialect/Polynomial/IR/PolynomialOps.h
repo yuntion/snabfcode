@@ -1,0 +1,35 @@
+// Modified for SN-ABF embedded CKKS. Original and adapted hashes: UPSTREAM.json.
+#ifndef LIB_DIALECT_POLYNOMIAL_IR_POLYNOMIALOPS_H_
+#define LIB_DIALECT_POLYNOMIAL_IR_POLYNOMIALOPS_H_
+
+#include "lib/Dialect/Polynomial/IR/PolynomialTypes.h"
+#include "llvm/ADT/STLFunctionalExtras.h"  // from @llvm-project
+#include "mlir/IR/Builders.h"              // from @llvm-project
+#include "mlir/IR/Value.h"                 // from @llvm-project
+#include "mlir/Support/LLVM.h"             // from @llvm-project
+
+// IWYU pragma: begin_keep
+#include "lib/Dialect/Polynomial/IR/PolynomialTraits.h"
+#include "mlir/Bytecode/BytecodeOpInterface.h"  // from @llvm-project
+#include "mlir/IR/Operation.h"  // from @llvm-project
+#include "mlir/Interfaces/InferTypeOpInterface.h"  // from @llvm-project
+#include "mlir/Interfaces/SideEffectInterfaces.h"  // from @llvm-project
+// IWYU pragma: end_keep
+
+#define GET_OP_CLASSES
+#include "lib/Dialect/Polynomial/IR/PolynomialOps.h.inc"
+
+namespace mlir {
+namespace heir {
+namespace polynomial {
+
+FailureOr<Value> buildApplyCoefficientwise(
+    ImplicitLocOpBuilder& b, Value input, PolynomialType outputPolyTy,
+    llvm::function_ref<FailureOr<Value>(ImplicitLocOpBuilder&, Value, Value)>
+        transformCoeff);
+
+}  // namespace polynomial
+}  // namespace heir
+}  // namespace mlir
+
+#endif  // LIB_DIALECT_POLYNOMIAL_IR_POLYNOMIALOPS_H_

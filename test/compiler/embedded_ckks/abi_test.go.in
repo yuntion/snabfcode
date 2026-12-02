@@ -1,0 +1,270 @@
+package planned
+
+import (
+	"bytes"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"math/big"
+	"math/cmplx"
+	"os"
+	"slices"
+	"strconv"
+	"testing"
+
+	"github.com/tuneinsight/lattigo/v6/core/rlwe"
+	"github.com/tuneinsight/lattigo/v6/schemes/ckks"
+)
+
+// This declaration is linked against the actual stdout of the jailed backend.
+var _ func(rlwe.EvaluationKeySet, []*rlwe.Ciphertext, *rlwe.Ciphertext) *rlwe.Ciphertext = Eval
+
+const (
+	q0 = 562949952847873
+	q1 = 35184372121601
+	p0 = 1152921504606994433
+)
+
+func combiningOp(t *testing.T) string {
+	t.Helper()
+	switch v := os.Getenv("STEP1_COMBINE"); v {
+	case "", "add":
+		return "AddNew"
+	case "sub":
+		return "SubNew"
+	default:
+		t.Fatalf("unknown fixture operation %q", v)
+		return ""
+	}
+}
+
+func literalUint(t *testing.T, e ast.Expr) uint64 {
+	t.Helper()
+	v, ok := e.(*ast.BasicLit)
+	if !ok || v.Kind != token.INT {
+		t.Fatalf("expected literal integer, got %T", e)
+	}
+	n, err := strconv.ParseUint(v.Value, 0, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func literalPrimes(t *testing.T, e ast.Expr) []uint64 {
+	t.Helper()
+	c, ok := e.(*ast.CompositeLit)
+	if !ok {
+		t.Fatal("expected a literal prime list")
+	}
+	a, ok := c.Type.(*ast.ArrayType)
+	if !ok || a.Len != nil {
+		t.Fatal("expected a prime slice")
+	}
+	id, ok := a.Elt.(*ast.Ident)
+	if !ok || id.Name != "uint64" {
+		t.Fatal("expected uint64 prime limbs")
+	}
+	var primes []uint64
+	for _, v := range c.Elts {
+		primes = append(primes, literalUint(t, v))
+	}
+	return primes
+}
+
+func TestSingleFileBackend(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), "planned.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Name.Name != "planned" || len(f.Imports) != 2 {
+		t.Fatal("unexpected package or imports")
+	}
+	for _, i := range f.Imports {
+		p, err := strconv.Unquote(i.Path.Value)
+		if err != nil || i.Name != nil || (p != "github.com/tuneinsight/lattigo/v6/core/rlwe" && p != "github.com/tuneinsight/lattigo/v6/schemes/ckks") {
+			t.Fatalf("unexpected import %v", i)
+		}
+	}
+	funcs, literals := 0, 0
+	for _, d := range f.Decls {
+		switch d := d.(type) {
+		case *ast.GenDecl:
+			if d.Tok != token.IMPORT {
+				t.Fatal("server package contains global state or extra declarations")
+			}
+		case *ast.FuncDecl:
+			if d.Name.Name != "Eval" || d.Recv != nil {
+				t.Fatalf("unexpected entry %s", d.Name)
+			}
+			funcs++
+		default:
+			t.Fatalf("unexpected declaration %T", d)
+		}
+	}
+	want := map[string]int{"NewParametersFromLiteral": 1, "NewEvaluator": 1, "MulNew": 2,
+		"RotateNew": 1, "RelinearizeNew": 2, combiningOp(t): 1, "CopyNew": 1, "Rescale": 1}
+	counts := map[string]int{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch a := n.(type) {
+		case *ast.CallExpr:
+			switch fn := a.Fun.(type) {
+			case *ast.SelectorExpr:
+				if _, allowed := want[fn.Sel.Name]; !allowed {
+					t.Fatalf("unexpected method or client call %s", fn.Sel.Name)
+				}
+				counts[fn.Sel.Name]++
+			case *ast.Ident:
+				if fn.Name != "int64" && fn.Name != "panic" {
+					t.Fatalf("unexpected call %s", fn.Name)
+				}
+			default:
+				t.Fatalf("unexpected call target %T", fn)
+			}
+		case *ast.AssignStmt:
+			for _, lhs := range a.Lhs {
+				if _, ok := lhs.(*ast.Ident); !ok {
+					t.Fatalf("write through a server input or nonlocal target: %T", lhs)
+				}
+			}
+		case *ast.CompositeLit:
+			if s, ok := a.Type.(*ast.SelectorExpr); ok && s.Sel.Name == "ParametersLiteral" {
+				literals++
+				if len(a.Elts) != 4 {
+					t.Fatalf("unexpected parameter fields: %v", a.Elts)
+				}
+				for _, e := range a.Elts {
+					kv, ok := e.(*ast.KeyValueExpr)
+					if !ok {
+						t.Fatal("unkeyed parameters")
+					}
+					k, ok := kv.Key.(*ast.Ident)
+					if !ok {
+						t.Fatal("non-identifier parameter field")
+					}
+					switch k.Name {
+					case "Q":
+						if !slices.Equal(literalPrimes(t, kv.Value), []uint64{q0, q1}) {
+							t.Fatal("wrong ordered Q")
+						}
+					case "P":
+						if !slices.Equal(literalPrimes(t, kv.Value), []uint64{p0}) {
+							t.Fatal("wrong P")
+						}
+					case "LogN":
+						if literalUint(t, kv.Value) != 13 {
+							t.Fatal("wrong physical ring")
+						}
+					case "LogDefaultScale":
+						if literalUint(t, kv.Value) != 45 {
+							t.Fatal("wrong default scale")
+						}
+					default:
+						t.Fatalf("unexpected parameter field %s", k.Name)
+					}
+				}
+			}
+		}
+		return true
+	})
+	if funcs != 1 || literals != 1 {
+		t.Fatalf("found %d functions and %d parameter literals", funcs, literals)
+	}
+	for name, k := range want {
+		if counts[name] != k {
+			t.Fatalf("%s: got %d, want %d", name, counts[name], k)
+		}
+	}
+}
+
+func ciphertextBytes(t *testing.T, ct *rlwe.Ciphertext) []byte {
+	t.Helper()
+	b, err := ct.MarshalBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestGeneratedEvalCiphertexts(t *testing.T) {
+	p, err := ckks.NewParametersFromLiteral(ckks.ParametersLiteral{
+		LogN: 13, LogDefaultScale: 45, Q: []uint64{q0, q1}, P: []uint64{p0},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kg := rlwe.NewKeyGenerator(p)
+	sk, pk := kg.GenKeyPairNew()
+	evk := rlwe.NewMemEvaluationKeySet(kg.GenRelinearizationKeyNew(sk), kg.GenGaloisKeyNew(p.GaloisElement(1), sk))
+	encoder := ckks.NewEncoder(p)
+	encryptor, decryptor := rlwe.NewEncryptor(p, pk), rlwe.NewDecryptor(p, sk)
+	encrypt := func(v []complex128) *rlwe.Ciphertext {
+		pt := ckks.NewPlaintext(p, p.MaxLevel())
+		if err := encoder.Encode(v, pt); err != nil {
+			t.Fatal(err)
+		}
+		ct, err := encryptor.EncryptNew(pt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ct
+	}
+	// Independent clear oracle. Cover every physical slot, including rotation wrap.
+	n := p.MaxSlots()
+	if n != 4096 || p.MaxLevel() != 1 {
+		t.Fatalf("unexpected test ring: slots=%d, max level=%d", n, p.MaxLevel())
+	}
+	x, w0, w1 := make([]complex128, n), make([]complex128, n), make([]complex128, n)
+	for j := range x {
+		x[j] = complex(float64(j*17%101-50)/128, float64(j*5%43-21)/128)
+		w0[j] = complex(float64(j*11%71-35)/128, float64(j%23-11)/128)
+		w1[j] = complex(float64(j*7%97-48)/128, float64(j%31-15)/128)
+	}
+	cx, c0, c1 := encrypt(x), encrypt(w0), encrypt(w1)
+	// 128-bit nearest-even rounding of 2^90/q1, not a rounded power of two.
+	ratio := new(big.Rat).SetFrac(new(big.Int).Lsh(big.NewInt(1), 90), big.NewInt(q1))
+	scale := new(big.Float).SetPrec(128).SetMode(big.ToNearestEven).SetRat(ratio)
+	op := combiningOp(t)
+	weights := []*rlwe.Ciphertext{c0, c1}
+	for trial := 0; trial < 2; trial++ {
+		if trial == 1 {
+			weights[0], weights[1] = weights[1], weights[0]
+			w0, w1 = w1, w0
+		}
+		ptrs := []*rlwe.Ciphertext{weights[0], weights[1], cx}
+		before := [][]byte{ciphertextBytes(t, ptrs[0]), ciphertextBytes(t, ptrs[1]), ciphertextBytes(t, cx)}
+		out := Eval(evk, weights, cx)
+		if out == nil || out.MetaData == nil || out.Level() != 0 || out.Degree() != 1 || out.Slots() != n || !out.IsBatched || !out.IsNTT || out.Scale.Mod != nil {
+			t.Fatal("wrong ciphertext result level, degree, representation, or dimensions")
+		}
+		if out.Scale.Value.Cmp(scale) != 0 {
+			t.Fatalf("got scale %s, want %s", out.Scale.Value.Text('x', -1), scale.Text('x', -1))
+		}
+		if weights[0] != ptrs[0] || weights[1] != ptrs[1] {
+			t.Fatal("Eval rewrote the caller's slice")
+		}
+		for i, in := range ptrs {
+			if out == in || !bytes.Equal(before[i], ciphertextBytes(t, in)) {
+				t.Fatalf("Eval aliased its output or modified input %d", i)
+			}
+		}
+		v := make([]complex128, n)
+		if err := encoder.Decode(decryptor.DecryptNew(out), v); err != nil {
+			t.Fatal(err)
+		}
+		worst := 0.0
+		for j, got := range v {
+			a, b := w0[j]*x[j], w1[j]*x[(j+1)%n]
+			want := a + b
+			if op == "SubNew" {
+				want = a - b
+			}
+			delta := cmplx.Abs(got - want)
+			if !(delta < 0x1p-17) { // also rejects NaN
+				t.Fatalf("trial %d slot %d: got %v want %v |error|=%g", trial, j, got, want, delta)
+			}
+			worst = max(worst, delta)
+		}
+		t.Logf("%s trial %d: slots=%d max_abs_error=%g level=0 scale=%s", op, trial, n, worst, scale.Text('x', -1))
+	}
+}

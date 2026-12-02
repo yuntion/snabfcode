@@ -115,3 +115,7 @@ if(BUILD_TESTING)
   target_link_libraries(snabf_planner_test PRIVATE snabf_planner)
   add_test(NAME snabf_planner COMMAND snabf_planner_test)
 endif()
+
+if(SNABF_MLIR_ROOT)
+  add_subdirectory(HeirEmbedded)
+endif()

@@ -1,6 +1,6 @@
 set(sdk "${SNABF_MLIR_ROOT}")
 set(gen "${CMAKE_CURRENT_BINARY_DIR}")
-option(SNABF_NATIVE_ONLY "Build the native product driver without the HEIR checkout or dialect" OFF)
+option(SNABF_NATIVE_ONLY "Build the native product driver without the HEIR checkout or dialect" ON)
 add_custom_command(OUTPUT "${gen}/Passes.h.inc" COMMAND "${sdk}/bin/mlir-tblgen" -gen-pass-decls -name SNABF
   -I "${sdk}/include" "${CMAKE_CURRENT_SOURCE_DIR}/Passes.td" -o "${gen}/Passes.h.inc" DEPENDS Passes.td VERBATIM)
 add_custom_target(snabf_pass_decls DEPENDS "${gen}/Passes.h.inc")
