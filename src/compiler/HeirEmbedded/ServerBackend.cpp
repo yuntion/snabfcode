@@ -11,8 +11,8 @@
 #include "lib/Dialect/CKKS/IR/CKKSEnums.h"
 #include "lib/Dialect/CKKS/IR/CKKSOps.h"
 #include "lib/Dialect/CKKS/Transforms/CKKSToLWE.h"
-#include "lib/Dialect/LWE/IR/LWEAttributes.h"
 #include "lib/Dialect/LWE/Conversions/LWEToLattigo/LWEToLattigo.h"
+#include "lib/Dialect/LWE/IR/LWEAttributes.h"
 #include "lib/Dialect/LWE/IR/LWEDialect.h"
 #include "lib/Dialect/LWE/IR/LWETypes.h"
 #include "lib/Dialect/Lattigo/IR/LattigoDialect.h"
@@ -114,7 +114,8 @@ struct Scale {
   llvm::APInt odd{1, 1};
   Metadata meta;
   bool operator==(const Scale &r) const {
-    return twos == r.twos && odd == r.odd && meta == r.meta;
+    return twos == r.twos && odd.getBitWidth() == r.odd.getBitWidth() &&
+           odd == r.odd && meta == r.meta;
   }
 };
 
@@ -140,7 +141,7 @@ bool matchesWitness(Attribute attr, const Scale &s) {
     expected.push_back('/');
     llvm::SmallString<80> divisor;
     s.odd.toStringUnsigned(divisor);
-    expected.append(divisor);
+    expected.append(divisor.str());
   }
   return text.getValue() == expected.str();
 }
@@ -270,7 +271,8 @@ LogicalResult checkInput(ModuleOp m, ckks::SchemeParamAttr p) {
     if (op.getNumRegions() || op.getNumResults() != 1 || op.getResult(0).use_empty())
       return op.emitError("expected a used scalar SSA result");
     if (auto c = dyn_cast<arith::ConstantOp>(op)) {
-      if (!only(op.getDiscardableAttrs(), {}) || !c.getType().isIndex() || !isa<IntegerAttr>(c.getValue()))
+      auto value = op.getAttrOfType<IntegerAttr>("value");
+      if (!only(op.getDiscardableAttrs(), {}) || !c.getType().isIndex() || !value || !value.getType().isIndex())
         return c.emitError("only constant indices are supported");
       continue;
     }
@@ -284,7 +286,7 @@ LogicalResult checkInput(ModuleOp m, ckks::SchemeParamAttr p) {
       if (a != f.getArgument(0) || e.getIndices().size() != 1 || e.getResult().getType() != w.getElementType())
         return e.emitError("only direct read-only weight-slice loads are supported");
       auto c = e.getIndices()[0].getDefiningOp<arith::ConstantOp>();
-      auto index = c ? dyn_cast<IntegerAttr>(c.getValue()) : IntegerAttr{};
+      auto index = c ? c->getAttrOfType<IntegerAttr>("value") : IntegerAttr{};
       if (!index || !index.getType().isIndex() || index.getInt() < 0 || index.getInt() >= w.getDimSize(0))
         return e.emitError("weight index out of bounds");
     } else if (!isa<lwe::LWECiphertextType>(a.getType())) {
@@ -315,10 +317,13 @@ LogicalResult checkInput(ModuleOp m, ckks::SchemeParamAttr p) {
       if (op.getNumOperands() != 1 || s.size != 2 || !shift ||
           !(shift.getType().isIndex() || shift.getType().isSignlessInteger()) || shift.getValue().getBitWidth() > 64)
         return rot.emitError("expected degree-one ciphertext and static signed rotation");
-    } else if (auto rel = dyn_cast<ckks::RelinearizeOp>(op)) {
+    } else if (isa<ckks::RelinearizeOp>(op)) {
       const int32_t from[] = {0, 1, 2}, to[] = {0, 1};
-      if (op.getNumOperands() != 1 || s.size != 3 || rel.getFromBasis() != ArrayRef<int32_t>(from) ||
-          rel.getToBasis() != ArrayRef<int32_t>(to)) return rel.emitError("expected canonical 3-to-2 relinearization using evaluator keys");
+      auto inputBasis = op.getAttrOfType<DenseI32ArrayAttr>("from_basis");
+      auto outputBasis = op.getAttrOfType<DenseI32ArrayAttr>("to_basis");
+      if (op.getNumOperands() != 1 || s.size != 3 || !inputBasis || !outputBasis ||
+          inputBasis.asArrayRef() != ArrayRef<int32_t>(from) || outputBasis.asArrayRef() != ArrayRef<int32_t>(to))
+        return op.emitError("expected canonical 3-to-2 relinearization using evaluator keys");
       s.size = 2;
     } else if (auto rs = dyn_cast<ckks::RescaleOp>(op)) {
       auto out = dyn_cast<lwe::LWECiphertextType>(op.getResult(0).getType());
@@ -355,10 +360,10 @@ void stripAudit(ModuleOp m) {
 // pass. All arithmetic remains the actual lowered Lattigo SSA in the function.
 LogicalResult bindServer(ModuleOp m, ckks::SchemeParamAttr p) {
   auto old=m.lookupSymbol<func::FuncOp>("eval");
-  if (!old || old.getNumArguments() != 3 || !isa<lattigo::CKKSEvaluatorType>(old.getArgument(0).getType()) ||
+  if (!old || old.isDeclaration() || old.getNumArguments() != 3 || !isa<lattigo::CKKSEvaluatorType>(old.getArgument(0).getType()) ||
       !isa<RankedTensorType>(old.getArgument(1).getType()) ||
-      !isa<lattigo::RLWECiphertextType>(old.getArgument(2).getType()) || old.getNumResults() != 1 ||
-      !isa<lattigo::RLWECiphertextType>(old.getResultTypes().front())) return m.emitError("conversion changed the server ABI");
+      !isa<lattigo::RLWECiphertextType>(old.getArgument(2).getType()) || old.getFunctionType().getNumResults() != 1 ||
+      !isa<lattigo::RLWECiphertextType>(old.getFunctionType().getResult(0))) return m.emitError("conversion changed the server ABI");
   auto *ctx=m.getContext(); auto loc=old.getLoc(); OpBuilder b(ctx);
   SmallVector<Type> args{lattigo::RLWEEvaluationKeySetType::get(ctx)};
   auto isContext=[](Type t){return isa<lattigo::CKKSEvaluatorType,lattigo::CKKSEncoderType,lattigo::CKKSParameterType>(t);};
