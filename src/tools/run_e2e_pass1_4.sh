@@ -98,9 +98,9 @@ if [[ -n $workload ]]; then
   printf '%s  inputs/source.mlir\n' "$expected" | sha256sum -c -
 fi
 step configure cmake -S "$root/src/compiler" -B "$build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
-  -DSNABF_MLIR_ROOT="$sdk" -DHEIR="$ext/heir" -DCMAKE_PREFIX_PATH="$ext/highs-install"
-step build cmake --build "$build" --target snabf-opt -j"$jobs"
-opt="$build/ir/snabf-opt"; native=("$opt" --allow-unregistered-dialect --mlir-print-op-on-diagnostic=false --verify-each)
+  -DSNABF_NATIVE_ONLY=OFF -DSNABF_MLIR_ROOT="$sdk" -DHEIR="$ext/heir" -DCMAKE_PREFIX_PATH="$ext/highs-install"
+step build cmake --build "$build" --target snabf-legacy-opt -j"$jobs"
+opt="$build/ir/snabf-legacy-opt"; native=("$opt" --allow-unregistered-dialect --mlir-print-op-on-diagnostic=false --verify-each)
 step heir_helpers bash "$root/src/compiler/Target/Lattigo/regenerate-heir-helpers.sh" --check
 # File-list build/test is run in the real module even when the evidence is outside it.
 cd "$root"
@@ -119,7 +119,19 @@ cd "$run"
 if [[ $mode == source ]]; then
   step pass1_3 python3 -m snabf_frontend.e2e_source --root "$root" --heir-bin "$heir" --snabf-opt "$opt" --goemit "$run/work/key-meter"
 else
-  step replay_checkpoint "${native[@]}" --snabf-check-plan inputs/checkpoint.mlir -o work/checkpoint.mlir
+  # Route by the pinned input bytes, never by a failed check or a guessed dialect.
+  replay=(--legacy-require-sealed-pass3)
+  sum=$(sha256sum inputs/checkpoint.mlir); sum=${sum%% *}
+  manifest="$root/doc/e2e-matrix-2026-11-20-r3/SHA256SUMS"
+  if [[ -n $workload ]]; then
+    # A named frozen replay is not interchangeable with another valid plan.
+    expected=$(awk -v path="frozen/$workload/checkpoint.mlir" '$2 == path {print $1}' "$manifest")
+    [[ $expected =~ ^[0-9a-f]{64}$ && $sum == "$expected" ]] || die 'frozen checkpoint SHA-256 mismatch'
+    replay+=("--legacy-replay-pass3-sha256=$expected")
+  elif awk -v sha="$sum" '$1 == sha && $2 ~ /^frozen\/[^/]+\/checkpoint[.]mlir$/ {found=1} END {exit !found}' "$manifest"; then
+    replay+=("--legacy-replay-pass3-sha256=$sum")
+  fi
+  step replay_checkpoint "${native[@]}" "${replay[@]}" --snabf-check-plan inputs/checkpoint.mlir -o work/checkpoint.mlir
 fi
 policy='audit=out/search.json'
 case "$strategy" in

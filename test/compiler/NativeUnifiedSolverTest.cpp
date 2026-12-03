@@ -1,12 +1,16 @@
+#include "ir/CryptoParameterSpace.h"
 #include "ir/NativePhysical.h"
 #include "ir/NativeLinearRouteNoise.h"
 #include "pass3/ConcreteVerifier.h"
+#include "pass3/ParameterMILP.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/raw_ostream.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
+#include <memory>
 #include <stdexcept>
 
 using namespace snabf;
@@ -49,6 +53,44 @@ Run solve(const std::string &text, const char *label, const std::string &spec,
 bool same(const pass3::Solution &a, const pass3::Solution &b) {
   return a.scale == b.scale && a.q == b.q && a.p == b.p && a.k == b.k &&
          a.physical == b.physical && a.errors == b.errors;
+}
+void checkMaterializedOrder(const pass3::Graph &g, pass3::Options automatic) {
+  auto space = std::make_shared<ir::CryptoParameterSpace>();
+  space->candidate_rings = {static_cast<uint32_t>(g.n)};
+  space->alpha_min = 2;
+  space->alpha_max = std::numeric_limits<uint32_t>::max();
+  automatic.parameterSpace = space;
+  automatic.minScale = 41; automatic.maxScale = 43;
+  auto pinned = automatic; pinned.alpha = 2;
+  const auto incumbent = pass3::optimize(g, pinned);
+  unsigned visits = 0;
+  check(pass3::admitMaterialized(g, automatic, [&](const pass3::Solution &s) {
+    ++visits;
+    return s.p.size() == 2 && same(s, incumbent);
+  }) && visits == 1, "auto with a 2P lower bound did not replay the scalar incumbent first");
+
+  std::vector<pass3::Solution> others;
+  pass3::firstAdmitted(g, pinned, [&](const pass3::Solution &s) {
+    if (!same(s, incumbent)) others.push_back(s);
+    return false;
+  });
+  check(!others.empty(), "fixture did not exercise alternate scalar candidates");
+  visits = 0;
+  check(pass3::admitMaterialized(g, automatic, [&](const pass3::Solution &s) {
+    check(s.p.size() == 2, "out-of-domain alpha reached materialized admission");
+    const unsigned index = visits++;
+    if (index > others.size()) return true; // first fallback after all scalar refusals
+    check(same(s, index == 0 ? incumbent : others[index-1]), "scalar replay order changed");
+    return false;
+  }) && visits == others.size() + 2, "did not reach the first fallback");
+
+  for (int excluded : {1, 3}) { // respectively outside the request and outside native capability
+    auto disjoint = automatic; disjoint.alpha = excluded;
+    visits = 0;
+    check(!pass3::admitMaterialized(g, disjoint, [&](const pass3::Solution &) {
+      ++visits; return true;
+    }) && visits == 0, "empty alpha intersection reached admission");
+  }
 }
 const ExactRational budget = ExactRational(1) / (mpz_class(1) << 40);
 }
@@ -121,6 +163,7 @@ int main(int argc, char **argv) try {
   check(!broken.program.publicOperands.empty(), "fixture has no materialized mask");
   auto scalarModel=linearPass3NoiseView(broken.program,one);
   check(mlir::succeeded(scalarModel), "could not construct scalar control");
+  checkMaterializedOrder(*scalarModel, autodetect);
   broken.program.publicOperands.clear();
   auto scalar = broken.solution;
   check(pass3::replay(*scalarModel, one, scalar).reason.empty(), "control scalar replay failed");

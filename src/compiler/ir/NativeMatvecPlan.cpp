@@ -88,7 +88,7 @@ LogicalResult materialize(ModuleOp m,const Source &src,DictionaryAttr policy,con
   std::vector<Value> values;SmallVector<int64_t> rot,keys,offsets(c.diagonals.begin(),c.diagonals.end());
   for(auto [i,e]:llvm::enumerate(c.graph.edges)) {
     int level=e.level,deg=c.degree.at(i);Value result;StringAttr exact;
-    auto arg=[&](size_t k) {return values.at(e.inputs.at(k));};
+    auto arg=[&values,&inputs=e.inputs](size_t k) {return values.at(inputs.at(k));};
     using O=pass3::Op;
     switch(e.op) {
     case O::Source:

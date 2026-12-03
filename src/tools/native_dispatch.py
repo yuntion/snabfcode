@@ -55,6 +55,10 @@ def policy_attr(a):
 
 def compile_registered(a):
     """False is an explicit C++ handoff; verification/planning failure never falls back."""
+    try:
+        source = a.mlir.read_bytes()
+    except FileNotFoundError as exc:
+        raise ValueError('[SNABF_NATIVE_PROFILE] native compilation requires an existing MLIR source') from exc
     out = a.out_dir.absolute()
     if out.exists() or out.is_symlink(): raise ValueError('[SNABF_OUTPUT_EXISTS] use a new output directory')
     out.parent.mkdir(parents=True,exist_ok=True)
@@ -67,7 +71,7 @@ def compile_registered(a):
          'LATTICE_ESTIMATOR':str(Path(os.getenv('LATTICE_ESTIMATOR',ext/'lattice-estimator')).resolve())}
     with tempfile.TemporaryDirectory(prefix='.snabf-source-',dir=out.parent) as work:
         tmp=Path(work);publish=tmp/'product';publish.mkdir()
-        (tmp/'raw.mlir').write_text('module attributes {snabf.native_source = '+mlir_string(a.mlir.read_bytes())+'} {}\n',encoding='ascii')
+        (tmp/'raw.mlir').write_text('module attributes {snabf.native_source = '+mlir_string(source)+'} {}\n',encoding='ascii')
         (tmp/'policy').write_text(policy_attr(a),encoding='ascii')
         def run(*args):
             subprocess.run([binary,'--mlir-print-op-on-diagnostic=false',*args],cwd=tmp,env=env,check=True)

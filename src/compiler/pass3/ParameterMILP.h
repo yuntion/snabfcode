@@ -12,6 +12,9 @@ Solution optimize(const Graph &, const Options &);
 // Empty means finite search exhausted, not a proof about the circuit.
 using Admission = std::function<bool(const Solution &)>;
 std::optional<Solution> firstAdmitted(const Graph &, const Options &, const Admission &);
+// Untruncated materializer search. Every integer proposal, including one
+// from the scalar model, must pass the consumer's complete physical replay.
+bool admitMaterialized(const Graph &, const Options &, const Admission &);
 // One level-zero edge's actual pre-solve base-width term, not a concrete Q.
 double baseWidthLower(const Graph &, int edge, int defaultScale, double guard);
 // Trace-only IR inputs discarded by absolute-value propagation. An arbitrary

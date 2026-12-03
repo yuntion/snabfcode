@@ -19,43 +19,19 @@ pass3::Solution searchNativeParameters(const NativeArithmeticProgram &p,
   using Basis = std::tuple<int, std::vector<int64_t>, std::vector<int64_t>>;
   std::set<Basis> replayed; // k is zero throughout this backend.
   std::string firstRefusal;
-  auto propose = [&](const pass3::Options &trial) -> std::optional<pass3::Solution> {
-    pass3::Solution candidate;
-    try {
-      candidate = pass3::optimize(*model, trial);
-    } catch (const std::exception &error) {
-      if (llvm::StringRef(error.what()) != "Pass 3 infeasible under requested scale, precision and QP bounds")
-        throw;
-      return std::nullopt;
-    }
+  pass3::Solution verified;
+  auto admit = [&](const pass3::Solution &candidate) {
     if (!replayed.emplace(candidate.scale, candidate.q, candidate.p).second)
-      return std::nullopt;
+      return false;
     try {
-      pass3::Solution verified;
       lowerNativePhysical(p, candidate, requested, joinBudget, nullptr, &verified);
-      return verified;
+      return true;
     } catch (const std::invalid_argument &error) {
       if (firstRefusal.empty()) firstRefusal = error.what();
-      return std::nullopt;
+      return false;
     }
   };
-
-  // Preserve Pass 3's objective across the whole window first. Only a real
-  // physical miss warrants searching the remaining deterministic strata.
-  if (auto s = propose(supported)) return std::move(*s);
-  if (!replayed.empty()) {
-    for (int d = requested.minScale; d <= requested.maxScale; ++d) {
-      const int lo = requested.alpha == 0 ? 1 : requested.alpha;
-      const int hi = requested.alpha == 0 ? 2 : requested.alpha;
-      for (int alpha = lo; alpha <= hi; ++alpha) {
-        if (supported.minScale == d && supported.maxScale == d && supported.alpha == alpha) continue;
-        auto trial = supported;
-        trial.minScale = trial.maxScale = d;
-        trial.alpha = alpha; // -1 remains legacy one-P, never an auto search.
-        if (auto s = propose(trial)) return std::move(*s);
-      }
-    }
-  }
+  if (pass3::admitMaterialized(*model,supported,admit)) return verified;
   throw NativeParameterSearchExhausted("no admitted native candidate; physical_replays=" +
       std::to_string(replayed.size()) + "; " + (firstRefusal.empty() ?
       "Pass 3 infeasible under requested scale, precision and QP bounds" : firstRefusal));

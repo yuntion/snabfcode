@@ -14,6 +14,7 @@ from test_native_relu import fixture
 from product_native_n1 import (ROOT, Number, canonical, refusals, replace_attr, require, reseal,
                                save, sha, traced)
 from native_package import _dependencies, pinned_go, snapshot
+from native_link_audit import audit_pair
 
 
 def git(*args): return subprocess.check_output(['git',*args],cwd=ROOT,text=True).strip()
@@ -22,14 +23,11 @@ def git(*args): return subprocess.check_output(['git',*args],cwd=ROOT,text=True)
 def compile_case(d,case,opt,cache):
     d.mkdir(mode=0o700); raw,ports=fixture(case);require(sha(raw)==SOURCES[case] and sha(ports)==PORTS[case],'original source/port')
     src=d/'original.mlir';spec=d/'ports.json';src.write_bytes(raw);spec.write_bytes(ports)
-    link=(opt.parent/'CMakeFiles/snabf-native-opt.dir/link.txt').read_text();ldd=subprocess.check_output(['ldd',opt],text=True)
-    require('heir' not in (link+ldd).lower() and 'not found' not in ldd and 'libMLIR.so' in ldd and 'libsnabf_native_product.a' in link and
-            'mlir::heir::' not in subprocess.check_output(['nm','-C',opt],text=True),'unexpected native compiler dependency')
-    (d/'link.txt').write_text(link);(d/'ldd.txt').write_text(ldd)
+    audit_pair(ROOT, opt, d)
     argv=[sys.executable,'-B',str(ROOT/'src/tools/snabf_compile.py'),'--frontend','native-linalg','--emit-go','--mode','keep-source',
           '--mlir',str(src),'--input-spec',str(spec),'--input-bound','1','--log-n','16','--q-count','29','--gadget-alpha','2',
           '--interval-mode','affine','--min-slots','4096','--snabf-opt',str(opt),'--security-cache',str(cache),'--out-dir',str(d/'public')]
-    trace=traced(argv,d,os.environ,d/'cli-trace');require(str(opt) in trace['executables'],'not the formal native optimizer')
+    trace=traced(argv,d,os.environ,d/'cli-trace');require(str(opt) in trace['successful'],'not the formal native optimizer')
     pub=d/'public';p=json.loads((pub/'module/planned/program.json').read_bytes());receipt=json.loads((pub/'compile.json').read_bytes())
     sec=json.loads((pub/'security.json').read_bytes());w,=p['relu_jacobian']; require(p['source']==sha(raw) and p['input_spec']==sha(ports) and
         p['emit_sha256']==receipt['emit_sha256'] and not p['probabilistic_cert_issued'] and 0<p['engineering_upper']<=2**-12 and

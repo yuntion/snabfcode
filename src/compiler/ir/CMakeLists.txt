@@ -46,7 +46,8 @@ if(BUILD_TESTING)
   target_link_libraries(Pass3SlotBoundsTest PRIVATE snabf_pipeline)
   add_test(NAME Pass3SlotBoundsTest COMMAND Pass3SlotBoundsTest)
   add_test(NAME Pass3SlotBoundsIR COMMAND "${Python3_EXECUTABLE}" -B
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../../test/compiler/pass3_slot_bounds_ir.py" "$<TARGET_FILE:snabf-opt>")
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../test/compiler/pass3_slot_bounds_ir.py" "$<TARGET_FILE:snabf-legacy-opt>"
+    "$<TARGET_FILE:snabf-opt>" "$<TARGET_FILE:snabf-native-opt>" "$<TARGET_FILE:snabf-ckks-codegen>")
   add_test(NAME ExactScaleTrackerTest COMMAND ExactScaleTrackerTest)
   add_test(NAME ExactScaleReplayTest COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/../../../test/compiler/test_exact_scale.py" "$<TARGET_FILE:ExactScaleTrackerTest>")
@@ -67,6 +68,24 @@ target_sources(snabf_pipeline PRIVATE Pass3IR.cpp Pass4IR.cpp NoiseCertIR.cpp ..
 target_link_libraries(snabf_pipeline PUBLIC snabf_import snabf_planner snabf_pass2 snabf_pass3 snabf_pass4 snabf_noise snabf_exact_scale snabf_affine_interval snabf_cost_profile heir_lattigo snabf_native_product)
 add_executable(snabf-opt Driver.cpp)
 target_link_libraries(snabf-opt PRIVATE snabf_pipeline)
+# Trust the published historical manifest, not a run-time directory, workload
+# name or a caller-supplied hash. This applies only to pre-receipt migration.
+set(r3_manifest "${CMAKE_CURRENT_SOURCE_DIR}/../../../doc/e2e-matrix-2026-11-20-r3/SHA256SUMS")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${r3_manifest}")
+file(SHA256 "${r3_manifest}" r3_anchor)
+if(NOT r3_anchor STREQUAL "4c48447ac8c9efca1ab275048b42649ff255971005d960c78da66899523d21a1")
+  message(FATAL_ERROR "Unexpected historical R3 checkpoint manifest")
+endif()
+file(STRINGS "${r3_manifest}" r3_checkpoints REGEX "^[0-9a-f]+  frozen/[^/]+/checkpoint[.]mlir$")
+set(r3_digests "")
+foreach(entry IN LISTS r3_checkpoints)
+  string(SUBSTRING "${entry}" 0 64 digest)
+  string(APPEND r3_digests "  \"${digest}\",\n")
+endforeach()
+file(GENERATE OUTPUT "${gen}/LegacyCheckpointHashes.inc" CONTENT "${r3_digests}")
+add_executable(snabf-legacy-opt LegacyDriver.cpp)
+target_link_libraries(snabf-legacy-opt PRIVATE snabf_pipeline)
+add_dependencies(snabf-opt snabf-legacy-opt)
 endif()
 
 # C-1 is a source inspection library, not a pass in the legacy pipeline.

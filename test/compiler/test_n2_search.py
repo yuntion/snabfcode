@@ -1,5 +1,6 @@
 """No estimator or secret keys: exercise fail-closed routing, not security values."""
 import copy
+import math
 from pathlib import Path
 import sys
 import unittest
@@ -38,9 +39,14 @@ class SearchTests(unittest.TestCase):
         self.assertIn(str(1<<352),[r['modulus'] for r in seen])
 
     def test_no_safe_or_invalid_envelope(self):
+        # The generic probe accepts any positive finite target. A product gate
+        # enforces its own floor; below the requested target must always fail.
         for n,lam in [(16384,128),(8192,128),(16384,127),(16384,128.0)]:
             with self.subTest(n=n,lam=lam),self.assertRaises(ValueError):
-                n2.search_envelope(n,lam,lambda rs:costs(rs,lambda r:127))
+                n2.search_envelope(n,lam,lambda rs:costs(rs,lambda r:math.nextafter(lam,0.)))
+        for target in (0, -1, float('nan'), float('inf'), True):
+            with self.subTest(target=target),self.assertRaises(ValueError):
+                n2.search_envelope(16384,target,lambda _:self.fail('invalid target reached estimator'))
         with self.assertRaises(ValueError):
             n2.search_envelope(16384,128,lambda rs:costs(rs,lambda r:float('nan')))
 

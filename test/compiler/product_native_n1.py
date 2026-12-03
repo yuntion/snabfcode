@@ -12,12 +12,14 @@ import sys
 import zipfile
 
 from native_import import oracle
+from native_link_audit import audit_pair
+from native_process_audit import audit_exec, matrix
 
 ROOT = oracle.ROOT
 sys.path.insert(0, str(ROOT/'src/tools'))
 from native_package import _dependencies, pinned_go, snapshot
 from native_product import mlir_string
-from verify_n1_equivalence import SOURCE, audit_exec, corpus, replay_batch
+from verify_n1_equivalence import SOURCE, corpus, replay_batch
 
 
 def require(ok, why):
@@ -34,7 +36,6 @@ def sha(b): return hashlib.sha256(b).hexdigest()
 
 def traced(cmd, cwd, env, dest):
     p, report = audit_exec(cmd, cwd, env, trace_dir=dest)
-    (dest/'stdout').write_text(p.stdout); (dest/'stderr').write_text(p.stderr)
     save(dest/'exec.json', report)
     require(p.returncode == 0, f'{dest}: process failed: '+p.stderr[-650:]+' '+p.stdout[-650:])
     require(not any(Path(v).name.startswith(('NativeArithmeticTest','snabf-native-import','snabf-native-linear'))
@@ -118,13 +119,9 @@ def run(opt, cache, out):
     git=lambda *args:subprocess.check_output(['git',*args],cwd=ROOT,text=True).strip()
     require(not git('status','--porcelain'), 'uncommitted compiler/gate source')
     manifest=dict(schema='snabf.n1-offline.v1',head=git('rev-parse','HEAD'),tree=git('rev-parse','HEAD^{tree}'),graphs={})
-    link=(opt.parent/'CMakeFiles/snabf-native-opt.dir/link.txt').read_text()
-    ldd=subprocess.check_output(['ldd',opt],text=True)
-    symbols=subprocess.check_output(['nm','-C',opt],text=True)
-    require('heir' not in (link+ldd).lower() and 'not found' not in ldd and 'mlir::heir::' not in symbols and
-            'libsnabf_native_product.a' in link and 'libMLIR.so' in ldd, 'unexpected compiler link dependencies')
-    (out/'link.txt').write_text(link); (out/'ldd.txt').write_text(ldd)
-    save(out/'compiler.json',dict(sha256=sha(opt.read_bytes()),heir_symbols=0,**{k:manifest[k] for k in ('head','tree')}))
+    binaries = audit_pair(ROOT, opt, out)
+    save(out/'compiler.json', dict(sha256=binaries['snabf-native-opt']['sha256'],
+         link_audit='link-audit.json', **{k:manifest[k] for k in ('head','tree')}))
     for label, digest in SOURCE.items():
         case='c1-single' if label=='single_gelu' else label
         d=out/label; d.mkdir(); src=d/'input.mlir'; port=d/'port.json'
@@ -133,7 +130,7 @@ def run(opt, cache, out):
         cmd=[sys.executable,'-B',ROOT/'src/tools/snabf_compile.py','--frontend','native-linalg','--emit-go',
              '--mode','keep-source','--input-bound','1','--mlir',src,'--input-spec',port,'--security-cache',cache,
              '--snabf-opt',opt,'--out-dir',d/'public']
-        trace=traced(cmd,d,os.environ,d/'cli-trace'); require(str(opt) in trace['executables'], 'missing product MLIR process')
+        trace=traced(cmd,d,os.environ,d/'cli-trace'); require(str(opt) in trace['successful'], 'missing product MLIR process')
         pub=d/'public'; module=pub/'module'; planbytes=(module/'planned/program.json').read_bytes(); p=json.loads(planbytes)
         proof=json.loads((pub/'security.json').read_bytes()); release=json.loads((pub/'compile.json').read_bytes())
         require(p['source']==digest and p['emit_sha256']==release['emit_sha256'] and p['input_spec']==sha(port.read_bytes()) and
@@ -158,6 +155,7 @@ def run(opt, cache, out):
         summaries[label]=dict(**stats,refusals=rejected,source=digest,engineering_upper=p['engineering_upper'],
                               min_security=min(v for r in proof['instances'].values() for v in r['attacks'].values()))
         print(label, json.dumps(summaries[label]), flush=True)
+    save(out/'trace-matrix.json',matrix(out,SOURCE,opt,go,ROOT))
     save(out/'linux.json',summaries); save(portable/'manifest.json',manifest)
     mh=sha((portable/'manifest.json').read_bytes()); save(out/'linux-replay.json',replay_batch(portable,mh))
     with zipfile.ZipFile(out/'offline.zip','x',compression=zipfile.ZIP_DEFLATED,compresslevel=4) as z:

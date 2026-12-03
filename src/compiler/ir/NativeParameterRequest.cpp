@@ -98,7 +98,9 @@ void specializeParameterRequest(const NativeParameterRequest &r,StringRef bytes,
       if(o.minScale>o.maxScale)continue;
       ArithmeticOptions a;a.domain={unsigned(std::countr_zero(n)),r.slots};a.qCount=r.qCount;
       a.activationTolerance=o.tolerance;a.polynomial.degrees={3,5,7};a.polynomial.maxDepth=unsigned(r.qCount-1);
-      a.polynomial.composed=false;a.nativeRelu=true;
+      // Template availability is independent of the activation kind. The
+      // source, remaining levels and requested error bound filter the frontier.
+      a.polynomial.composed=true;a.nativeRelu=true;
       std::string diag;llvm::raw_string_ostream log(diag);NativeArithmeticProgram p;pass3::Solution z;size_t tried=0;
       auto ok=specializeNativeArithmetic(bytes,"original.mlir",ports,a,o,32,p,z,tried,log);attempts+=tried;
       if(mlir::succeeded(ok)){out=std::move(p);solution=std::move(z);chosen=std::move(o);return;}

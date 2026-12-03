@@ -766,6 +766,76 @@ Solution requireSource(std::optional<Solution> best) {
         "Pass 3 infeasible under requested scale, precision and QP bounds");
   return std::move(*best);
 }
+
+// Width hints for an exact consumer. A mask is encoded at the very prime
+// consumed by its rescale: this changes mask quantization, not the output
+// message scale. Any non-cancelling consumer pins that level to d. The LP
+// prices local injections; it does NOT stand in for the joint error proof.
+std::optional<Solution> materializedWidths(const Graph &g,const Options &o,int d,int alpha) {
+  const double remaining=o.tolerance-g.approximation, round=rounding(g.n);
+  if (std::ldexp(round,-d)>=remaining) return {};
+  const int L=g.levels;
+  std::vector<int> factor(g.edges.size(),-1), uses(L), matched(L), masks(L);
+  std::vector<double> mag(L,1.);
+  size_t fanIn=1;
+  for (size_t i=0;i<g.edges.size();++i) {
+    const auto &e=g.edges[i]; fanIn=std::max(fanIn,e.inputs.size());
+    if (e.op==Op::Mask) {
+      if (e.maskLevel<0 || e.maskLevel>=L) return {};
+      factor[i]=e.maskLevel; ++masks[e.maskLevel];
+      mag[e.maskLevel]=std::max(mag[e.maskLevel],g.edges.at(e.inputs.at(0)).magnitude);
+    } else if (e.op==Op::Rescale) {
+      const int l=e.level+1;
+      if (l>=L) return {};
+      ++uses[l]; matched[l]+=factor.at(e.inputs.at(0))==l;
+    } else if (e.op==Op::Add || e.op==Op::Baby || e.op==Op::Giant || e.op==Op::Drop) {
+      int f=factor.at(e.inputs.at(0));
+      if (std::all_of(e.inputs.begin(),e.inputs.end(),[&](int j){return factor[j]==f;})) factor[i]=f;
+    }
+  }
+  const double precision=std::max(-std::log2(remaining), d-std::log2(round))+std::log2(double(fanIn));
+  Model m;
+  std::vector<int> q; Row cap;
+  for (int l=0;l<L;++l) {
+    double lo=l?o.primeWidthMin:std::max(o.minBase,o.primeWidthMin), hi=o.primeWidthMax;
+    if ((uses[l] && matched[l]!=uses[l]) || (l && o.heirScaleAnchor)) lo=hi=d;
+    if (masks[l]) lo=std::max(lo,std::ceil(precision+std::log2(g.n*mag[l]*masks[l])));
+    if (lo>hi || lo<o.primeWidthMin || hi>o.primeWidthMax) return {};
+    q.push_back(m.var(lo,hi,1));cap[q.back()]=1;
+  }
+  for (size_t i=0;i<g.edges.size();++i) {
+    const auto &e=g.edges[i]; Row row;
+    for (int j=0;j<=e.level;++j) row[q[j]]=1;
+    double scale=scaleClass(g,i)*d;
+    if (factor[i]>=0) {row[q[factor[i]]]--;scale-=d;}
+    m.row(scale+o.guardBits+std::log2(std::max(1.,e.magnitude+o.tolerance)),row,kHighsInf);
+  }
+  // Balance special limbs. In addition to the exact block-margin rule,
+  // budget the sum of the untruncated block-switch injections at this d.
+  const int aux=m.var(o.primeWidthMin,o.primeWidthMax,alpha);cap[aux]=alpha;
+  const double switchMargin=precision-d+std::log2(10.*g.n*g.n*((L+alpha-1)/alpha));
+  for (int l=0;l<L;l+=alpha) {
+    Row block{{aux,double(alpha)}};
+    for (int j=l;j<std::min(l+alpha,L);++j) block[q[j]]=-1;
+    m.row(std::max(double(o.auxMarginBits),switchMargin),block,kHighsInf);
+  }
+  m.row(-kHighsInf,cap,o.securityCap);
+  ok(m.h.run());
+  if (m.h.getModelStatus()!=HighsModelStatus::kOptimal) return {};
+  const auto &v=m.h.getSolution().col_value;
+  const auto box=o.parameterSpace->concreteWordInterval();std::set<int64_t> used;
+  Solution s;s.scale=d;s.k.assign(g.edges.size(),0);
+  auto primeAt=[&](double w){return nearestAdmissiblePrime(g.n,w,used,box.first,box.second);};
+  for (int col:q) {
+    auto prime=primeAt(v[col]);if (!prime) return {};
+    s.bits.push_back(v[col]);s.q.push_back(prime);
+  }
+  for (int j=0;j<alpha;++j) {
+    auto prime=primeAt(v[aux]);if (!prime) return {};
+    s.auxBits.push_back(v[aux]);s.p.push_back(prime);s.pBits+=v[aux];
+  }
+  s.objective=m.h.getObjectiveValue();return s;
+}
 } // namespace
 
 Solution optimize(const Graph &g, const Options &o, std::ostream &rejections) {
@@ -785,6 +855,41 @@ Solution optimize(const Graph &g, const Options &o) {
 std::optional<Solution> firstAdmitted(const Graph &g, const Options &o, const Admission &admit) {
   if (!admit) throw std::invalid_argument("missing Pass 3 admission predicate");
   return search(g, o, rejectionTraceStream(), nullptr, {}, nullptr, &admit);
+}
+bool admitMaterialized(const Graph &g, const Options &o, const Admission &admit) {
+  if (!admit || o.maxK != 0) throw std::invalid_argument("invalid untruncated materializer request");
+  // Intersect the declared interval with the native materializer's 1P/2P
+  // capability and the requested alpha. Keep -1's legacy scalar cost model.
+  const auto lo = o.parameterSpace ? std::max(1u, o.parameterSpace->alpha_min) : 1u;
+  const auto hi = o.parameterSpace ? std::min(2u, o.parameterSpace->alpha_max) : 2u;
+  std::vector<int> alphas;
+  for (auto a = lo; a <= hi; ++a)
+    if (o.admits(a)) alphas.push_back(a);
+  if (alphas.empty()) {
+    validate(g, o);
+    return false;
+  }
+  auto scalarOptions = o;
+  if (o.alpha == 0 && alphas.size() == 1) scalarOptions.alpha = alphas.front();
+  std::vector<Solution> scalar;
+  const Admission collect = [&](const Solution &s) { scalar.push_back(s); return false; };
+  search(g, scalarOptions, rejectionTraceStream(), nullptr, {}, nullptr, &collect);
+  // Replay the scalar incumbent first; keep search()'s tie rule and the
+  // enumeration order of the remaining scalar candidates.
+  if (!scalar.empty()) {
+    auto best = scalar.begin();
+    for (auto it = std::next(best); it != scalar.end(); ++it)
+      if (it->objective < best->objective - 1e-8) best = it;
+    std::rotate(scalar.begin(), best, std::next(best));
+  }
+  for (const auto &s : scalar)
+    if (admit(s)) return true;
+
+  if (!o.parameterSpace || o.costProfile) return false;
+  for (int d = o.maxScale; d >= o.minScale; --d)
+    for (int a : alphas)
+      if (auto s = materializedWidths(g, o, d, a); s && admit(*s)) return true;
+  return false;
 }
 std::optional<Solution> optimizeForCuts(const Graph &g, const Options &o,
                                       const std::vector<SourceCutBound> &bounds, SourceCutStats &stats) {

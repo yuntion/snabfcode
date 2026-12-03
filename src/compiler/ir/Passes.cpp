@@ -268,10 +268,8 @@ struct Bind : impl::BindLattigoBase<Bind> {
   }
 };
 #endif
-void registerPasses() {
-  PassRegistration<FullSlotPlanner>();
-  PassRegistration<NativePlanner>();
 #ifndef SNABF_NATIVE_ONLY
+void registerLegacyHEIRPasses() {
   PassRegistration<Import>();
   PassRegistration<Pass1>();
   PassRegistration<Marker>();
@@ -280,8 +278,18 @@ void registerPasses() {
   PassRegistration<Rings>();
   PassRegistration<Planner>();
   PassRegistration<Bind>();
-#endif
   PassRegistration<Checker>();
   PassRegistration<Lower>();
+}
+#endif
+void registerPasses() {
+  PassRegistration<FullSlotPlanner>();
+  PassRegistration<NativePlanner>();
+#ifndef SNABF_NATIVE_ONLY
+  registerLegacyHEIRPasses();
+#else
+  PassRegistration<Checker>();
+  PassRegistration<Lower>();
+#endif
 }
 }  // namespace snabf::ir

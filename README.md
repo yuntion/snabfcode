@@ -14,6 +14,14 @@ shared-input and internal perturbations together. This does not enable legacy
 ReLU or issue a probabilistic precision certificate. Historical plans and
 frozen helper bytes remain unchanged.
 
+Release checks use both GCC and Clang 14. Do not capture structured binding
+names in lambdas; use an explicit init-capture of the required member so the
+same source builds on both toolchains. The isolated Go gate compares the full
+`go list` result with the [controlled 29-package inventory](test/go-release.inventory)
+before `go test -mod=readonly -count=1 ./...`. It includes the standalone
+packing package and all twelve generated model packages. The generated models
+and their data fixtures do not belong in Git.
+
 For ordinary native single-ring compilation, `--frontend native-linalg`
 accepts a single `--crypto-parameter-space <json>` with the original source
 and input spec. Linear sites carry source-derived diagonals, layouts and

@@ -1,6 +1,8 @@
-"""Exercise the real legacy Pass 3 extractor, fixed replay and checker. No keys/HEIR binary."""
+"""Legacy Pass 3 extractor, wire-format isolation and checked archive replay. No key generation."""
+import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -142,6 +144,113 @@ def run(opt, work):
     native(wrong, fixed+' magnitude-mode=co-slot-v1', reject='unproven periodic source layout')
 
 
+def check_entry_boundary(legacy, full, native, codegen, work):
+    strict_ir = (Path(__file__).parent/'embedded_ckks/program.ckks.mlir').read_text()
+    types = strict_ir.split('module attributes', 1)[0]
+    old_type = fixture().splitlines()[1]
+
+    def invoke(opt, text, *flags, error=None):
+        p = subprocess.run([opt, *flags], cwd=work, input=text, capture_output=True, text=True)
+        if error is None:
+            check(p.returncode == 0, (opt, flags, p.stderr[:1000]))
+        else:
+            check(p.returncode == 1 and not p.stdout and error in p.stderr,
+                  (opt, flags, p.returncode, p.stderr[:1000]))
+        return p.stdout
+
+    # Registered parsers remain strict even with the generic opt testing flag.
+    allow = '--allow-unregistered-dialect'
+    bad_fresh = strict_ir.replace('"fresh-pk"', '"fresh-sk"', 1)
+    for opt in (full, native):
+        invoke(opt, fixture(), allow, '--snabf-check-plan', error='plaintext_space')
+        invoke(opt, bad_fresh, allow, '--snabf-check-plan', error='fresh public-key input contract mismatch')
+    artifact = work/'program.ckks.mlir'
+    artifact.write_text(strict_ir)
+    check('func Eval(' in invoke(codegen, '', artifact), 'typed standalone positive')
+    artifact.write_text(bad_fresh)
+    invoke(codegen, '', artifact, error='fresh public-key input contract mismatch')
+
+    # Generic printing makes even custom ckks ops parseable as opaque ops. Use
+    # a live legacy graph too: passing its checker would otherwise look valid.
+    generic = invoke(full, strict_ir, '--mlir-print-op-generic', '--mlir-print-local-scope')
+    old = fixture().rstrip()[:-1]
+    cases = [generic,
+             old+'module attributes {snabf.enc_matvec = {}} {}\n}',
+             types+'module { func.func private @untagged(!ct) }',
+             types+'module attributes {test.extra = [{nested = tensor<1x!ct>}]} {}',
+             old_type+'\nmodule { func.func private @renamed(tensor<2x!cipher>, !cipher) }',
+             old_type.replace('key = <>','encoding = <>, key = <>')+'\nmodule { func.func private @one(!cipher) }']
+    for text in cases:
+        for flags in ((), ('--snabf-check-plan=noise-audit=noise.json',),
+                      ('--pass-pipeline=builtin.module(snabf-check-plan)',),
+                      ('--snabf-lower-ckks=direct-go=true',),
+                      ('--snabf-bind-lattigo=ring-go=case.go audit=case.json',)):
+            invoke(legacy, text, allow, *flags, '-o', 'rejected.mlir', error='SNABF_LEGACY_HEIR_BOUNDARY')
+            check(not any((work/n).exists() for n in ('noise.json','case.go','case.json','rejected.mlir')),
+                  'legacy rejection wrote an artifact')
+    print('legacy Pass 3 positive; strict parser/checker and standalone codegen controls; '
+          f'{5*len(cases)} historical boundary rejections without output')
+    check_archive(legacy, full, native, invoke, work)
+
+
+def check_archive(legacy, full, native, invoke, work):
+    root = Path(__file__).resolve().parents[2]
+    sys.path.insert(0, str(root/'src/tools'))
+    from replay_noise_audit import Attributes
+    r3 = root/'doc/e2e-matrix-2026-11-20-r3'
+    key = 'frozen/control/checkpoint.mlir'
+    sums = dict(line.split('  ', 1)[::-1] for line in (r3/'SHA256SUMS').read_text().splitlines())
+    old = (r3/key).read_text()
+    def byte_sha(text):
+        return hashlib.sha256(text.encode()).hexdigest()
+    def flag(digest):
+        return '--legacy-replay-pass3-sha256='+digest
+    allow, check_plan = '--allow-unregistered-dialect', '--snabf-check-plan'
+    check(byte_sha(old) == sums[key], 'unexpected frozen input SHA')
+    opt = flag(sums[key])
+    def deny(text, *flags, error):
+        invoke(legacy, text, allow, *flags, check_plan, '-o', 'rejected.mlir', error=error)
+        check(not (work/'rejected.mlir').exists(), 'failed archive replay wrote output')
+    deny(old, '--legacy-require-sealed-pass3', error='missing_encoding_scale_binding')
+    deny(old, flag('0'*64), error='input SHA-256 mismatch')
+    for other in (full, native):
+        invoke(other, old, allow, opt, check_plan, error='legacy-replay-pass3-sha256')
+
+    before = invoke(legacy, old, allow)
+    fresh = invoke(legacy, old, allow, opt, check_plan)
+    seal = re.compile(r'snabf\.emit_sha256 = "[0-9a-f]{64}"')
+    src, = seal.findall(before)
+    dest, = seal.findall(fresh)
+    unsealed = old.replace(src+', ', '', 1)
+    check(src not in unsealed, 'expected removal of the sole seal')
+    deny(unsealed, '--legacy-require-sealed-pass3', error='expected a concrete, sealed')
+    check(invoke(legacy, fresh, allow, '--legacy-require-sealed-pass3', check_plan) == fresh, 'sealed modern input')
+    check(src != dest and invoke(legacy, fresh, allow, check_plan) == fresh, 'not a current, idempotent seal')
+    marker = 'snabf.encoding_receipts = '
+    check(marker not in before and fresh.count(marker) == 1, 'expected exactly one new encoding binding')
+    pos = fresh.index(marker)
+    reader = Attributes(fresh, pos+len(marker))
+    reader.value()
+    check(fresh[reader.pos:reader.pos+2] == ', ', 'unexpected encoding receipt delimiter')
+    stripped = fresh[:pos]+fresh[reader.pos+2:]
+    check(stripped.replace(dest, src, 1) == before, 'legacy replay changed more than its two declared attributes')
+    deny(stripped, flag(byte_sha(stripped)), error='stale historical Pass 3 fingerprint')
+    deny(fresh, flag(byte_sha(fresh)), error='not a pre-receipt')
+    changed = old.replace(src, 'test.changed = true, '+src, 1)
+    deny(changed, opt, error='input SHA-256 mismatch')
+    deny(changed, flag(byte_sha(changed)), error='stale historical Pass 3 fingerprint')
+    # Same parsed module and valid old seal, different bytes. A self-reported
+    # matching file hash must not substitute for independently frozen provenance.
+    annotated = '// independently serialized copy\n'+old
+    deny(annotated, flag(byte_sha(annotated)), error='not in the pinned historical manifest')
+    lowered = old.replace(src, 'snabf.ckks_direct = {}, '+src, 1)
+    deny(lowered, flag(byte_sha(lowered)), error='not a pre-receipt')
+    check(byte_sha((r3/key).read_text()) == sums[key], 'frozen bytes changed')
+    print('frozen Pass 3: file SHA, historical seal, current check, exact two-attribute delta; '
+          'plain check, damaged bytes/seal, missing receipts, excluded lowering, and strict-entry rejections')
+
+
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         run(Path(sys.argv[1]).resolve(strict=True), Path(tmp))
+        check_entry_boundary(*(Path(p).resolve(strict=True) for p in sys.argv[1:]), Path(tmp))

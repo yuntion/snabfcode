@@ -60,4 +60,5 @@ void verifyPlan(ModuleOp m);
 void lowerCKKS(ModuleOp m);
 llvm::json::Object bindBackend(ModuleOp m);
 void registerPasses();
+void registerLegacyHEIRPasses();
 }  // namespace snabf::ir

@@ -99,7 +99,11 @@ def compile_model(a):
     ext = Path(env.get('SNABF_EXTERN', ROOT/'extern')).resolve()
     sdk = Path(env.get('SNABF_MLIR_ROOT',ext/'mlir24/usr/lib/llvm-24')).resolve()
     heir = Path(env.get('HEIR_BIN_DIR', ext/'heir-release/heir')).resolve()/'heir-opt'
-    native = (a.snabf_opt or Path(env.get('SNABF_OPT',ROOT/'build/native/ir/snabf-opt'))).resolve()
+    native = a.snabf_opt or Path(env.get('SNABF_OPT',ROOT/'build/native/ir/snabf-legacy-opt'))
+    # --frontend legacy-heir selects the matching sibling, never a retry after
+    # a typed parse/check failure. Explicit nonstandard executable paths stand.
+    if native.name == 'snabf-opt': native = native.with_name('snabf-legacy-opt')
+    native = native.resolve(strict=True)
     go = ext/'go/bin/go'
     env.update(GOPATH=str(ext/'gopath'), GOCACHE=env.get('GOCACHE',str(ext/'go-cache')),
                GOPROXY='off', GOTOOLCHAIN='local', GOWORK='off', GOFLAGS='',

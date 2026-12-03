@@ -19,7 +19,7 @@ class EntryTests(unittest.TestCase):
     def test_frontend_dispatch_precedes_tools_and_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp)/'absent'/'model'
-            common = ['compile','--mlir','missing.mlir','--input-bound','1','--out-dir',str(dest),'--security','192']
+            common = ['compile','--mlir',str(Path(tmp)/'missing.mlir'),'--input-bound','1','--out-dir',str(dest),'--security','192']
             for args, reason in (([], 'SNABF_UNSUPPORTED_SECURITY_TARGET'),
                                  (['--frontend','legacy-heir'], 'SNABF_UNSUPPORTED_SECURITY_TARGET'),
                                  (['--frontend','native-linalg'], 'SNABF_NATIVE_PROFILE')):
@@ -33,6 +33,22 @@ class EntryTests(unittest.TestCase):
                 self.assertEqual(ex.exception.code,1)
                 self.assertIn(reason,err.getvalue())
                 self.assertFalse(dest.parent.exists())
+
+    def test_native_missing_source_before_output_or_tool_resolution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            argv = ['compile','--frontend','native-linalg','--mlir',str(root/'missing.mlir'),
+                    '--snabf-opt',str(root/'missing-opt'),'--input-bound','1',
+                    '--out-dir',str(root/'new'/'model'),'--emit-go']
+            err = io.StringIO()
+            with patch.object(sys,'argv',argv), contextlib.redirect_stderr(err), \
+                 patch.object(Path,'mkdir',side_effect=AssertionError('unexpected mkdir')), \
+                 patch('subprocess.Popen',side_effect=AssertionError('unexpected subprocess')), \
+                 self.assertRaises(SystemExit) as ex:
+                main()
+            self.assertEqual(ex.exception.code,1)
+            self.assertIn('requires an existing MLIR source',err.getvalue())
+            self.assertEqual(list(root.iterdir()),[])
 
     def test_explicit_narrow_does_not_hide_a_conflicting_legacy_request(self):
         self.assertEqual(scale_search_mode(None,False),'narrow')

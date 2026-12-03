@@ -89,3 +89,12 @@ consuming a scalar or co-slot view; a failed check has no unverified fallback.
 A measured security search envelope is not evidence for the chosen Q or QP.
 See [the supported domain](native-parameter-search.md). This decision does
 not change legacy sealed input, authorize a release, or issue a certificate.
+
+Release verification keeps the legacy IR reader separate from typed native
+artifact checking. An embedded dialect archive is not an external HEIR
+dependency; neither invoking external HEIR on a native path nor linking
+planning or JSON support into the single-file server backend is permitted.
+Run all release gates against one clean final Git tree. Two platforms
+replaying one raw ciphertext-observation stream count its slots only once.
+Bind reused observations to byte-identical generated server packages; if the
+package changes, capture a fresh stream and replay it on both platforms.

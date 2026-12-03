@@ -261,11 +261,13 @@ Object lowerNativePhysical(const NativeArithmeticProgram &p,const pass3::Solutio
         catch(const std::overflow_error&){endpoints.push_back(Object{{"x",x.get_str()},{"nonfinite",true}});}}
       (*audit)["endpoint_enclosures"]=std::move(endpoints);
       (*audit)["box_point_witnesses"]=std::move(witness);}
-      // The subdivision cap bounds proof work. Allocate the available arithmetic
-      // allowance across actual graph edges as a refinement hint only; the
-      // independently computed enclosure and original sink limit decide admission.
-      const double refineTarget=std::max(std::numeric_limits<double>::min(),
-          (opt.tolerance-g.approximation)/std::max<size_t>(1,g.edges.size()));
+    // This cover bounds one complete nonlinear region, including its shared
+    // entrance and all local injections. Count whole regions, not its scalar
+    // implementation edges a second time. Only the final physical inequality
+    // decides admission; this share controls subdivision work, not the bound.
+    const auto blocks=1+p.source.matvecs.size()+g.polys.size();
+    const double refineTarget=std::max(std::numeric_limits<double>::min(),
+        (opt.tolerance-g.approximation)/blocks);
     auto proof=pass2::relu_jacobian::prove(scope->circuit,lo,hi,4,10,10,refineTarget);
     Array sources,edges,joinsChecked;
     for(size_t j=0;j<scope->circuit.nodes.size();++j){auto &n=scope->circuit.nodes[j];if(n.radius==0)continue;
